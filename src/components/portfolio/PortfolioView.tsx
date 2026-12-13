@@ -43,6 +43,17 @@ export function PortfolioView({ report: r }: { report: PortfolioReport }) {
   }, [r]);
 
   const add = async () => {
+    const num = (x: string) => Number(x.replace(",", ".").trim());
+    const cash = form.type === "deposit" || form.type === "withdrawal";
+    const problem =
+      !cash && !/^[A-Za-z0-9.^=-]{1,12}$/.test(form.ticker.trim()) ? "Symbole invalide (ex. AAPL, MC.PA)."
+      : !/^\d{4}-\d{2}-\d{2}$/.test(form.date) || form.date > new Date().toISOString().slice(0, 10) ? "Date invalide : elle ne peut pas être dans le futur."
+      : !(num(form.quantity) > 0) ? (form.type === "split" ? "Ratio de division invalide." : cash ? "Montant invalide." : "Quantité invalide : nombre supérieur à 0.")
+      : form.type !== "split" && !cash && !(num(form.price || "0") >= 0 && form.price.trim() !== "") ? "Prix invalide."
+      : !(num(form.fees || "0") >= 0) ? "Frais invalides."
+      : !/^[A-Za-z]{3}$/.test(form.currency.trim()) ? "Devise invalide (code à 3 lettres, ex. EUR)."
+      : null;
+    if (problem) return setErr(problem);
     setBusy(true);
     setErr(null);
     const res = await fetch("/api/portfolio", {

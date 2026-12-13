@@ -4,7 +4,7 @@ import { diffStoredDocuments, getDocument } from "@/lib/server/documents/store";
 import { PageHeader, Section, Empty, Badge } from "@/components/ui";
 import { AskButton } from "@/components/AskButton";
 
-export const metadata = { title: "Comparaison de documents" };
+export const metadata = { title: "Comparaison de documents", robots: { index: false, follow: false } };
 
 export default async function Compare({ searchParams }: { searchParams: Promise<{ a?: string; b?: string }> }) {
   const user = await requireUser();

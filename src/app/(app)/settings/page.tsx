@@ -10,7 +10,7 @@ import { AccountActions, PrivacyToggles } from "@/components/AccountActions";
 import { ago, dateFr } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Settings" };
+export const metadata = { title: "Paramètres", robots: { index: false, follow: false } };
 
 const STATUS: Record<string, { label: string; cls: string }> = {
   ok: { label: "Réussie", cls: "text-up" },

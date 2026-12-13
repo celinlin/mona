@@ -12,7 +12,12 @@ import type { JournalEntry } from "@/components/journal/JournalPanel";
 export const dynamic = "force-dynamic";
 
 export async function generateMetadata({ params }: { params: Promise<{ ticker: string }> }) {
-  return { title: decodeURIComponent((await params).ticker).toUpperCase() };
+  const t = decodeURIComponent((await params).ticker).toUpperCase();
+  return {
+    title: `${t} : états financiers et dépôts SEC`,
+    description: `Chiffre d'affaires, marges, dette, flux de trésorerie et dépôts réglementaires de ${t}, issus des données publiées à la SEC, avec la source de chaque chiffre.`,
+    alternates: { canonical: `/companies/${encodeURIComponent(t)}` },
+  };
 }
 
 type Doc = { id: number; filename: string; doc_type: string | null; fiscal_year: number | null; status: string; page_count: number | null; created_at: string };

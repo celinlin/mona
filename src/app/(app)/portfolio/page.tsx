@@ -11,7 +11,7 @@ import { WatchlistView, type WatchRow } from "@/components/watchlist/WatchlistVi
 import { PortfolioView } from "@/components/portfolio/PortfolioView";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Portfolio" };
+export const metadata = { title: "Portefeuille", robots: { index: false, follow: false } };
 
 const TABS = [
   ["positions", "Positions & performance"],

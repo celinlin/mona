@@ -66,8 +66,8 @@ export function WatchlistView({ rows, alerts }: { rows: WatchRow[]; alerts: Aler
                             <div className="grid md:grid-cols-2 gap-6">
                               <form onSubmit={(e) => { e.preventDefault(); const f = new FormData(e.currentTarget); void post("/api/watchlist", { ticker: r.ticker, action: "update", group: String(f.get("group")), note: String(f.get("note")) }); setEditing(null); }} className="space-y-2">
                                 <div className="text-[12px] font-medium">Thèse / groupe et note</div>
-                                <input name="group" defaultValue={r.group} className="w-full h-9 px-2.5 rounded-md border border-line bg-surface text-[13px]" />
-                                <textarea name="note" defaultValue={r.note ?? ""} rows={2} className="w-full px-2.5 py-1.5 rounded-md border border-line bg-surface text-[13px]" />
+                                <input name="group" defaultValue={r.group} required maxLength={60} aria-label="Groupe" className="w-full h-9 px-2.5 rounded-md border border-line bg-surface text-[13px]" />
+                                <textarea name="note" defaultValue={r.note ?? ""} maxLength={2000} aria-label="Note" rows={2} className="w-full px-2.5 py-1.5 rounded-md border border-line bg-surface text-[13px]" />
                                 <button className="h-8 px-3 rounded-md bg-ink text-bg text-[12.5px]">Enregistrer</button>
                               </form>
                               <div className="space-y-2">
@@ -76,7 +76,7 @@ export function WatchlistView({ rows, alerts }: { rows: WatchRow[]; alerts: Aler
                                 <div className="flex flex-wrap gap-2">
                                   <select value={rule.metric} onChange={(e) => setRule({ ...rule, metric: e.target.value })} className="h-9 px-2 rounded-md border border-line bg-surface text-[13px]">{RULE_METRICS.map((m) => <option key={m.key} value={m.key}>{m.label}</option>)}</select>
                                   <select value={rule.op} onChange={(e) => setRule({ ...rule, op: e.target.value })} className="h-9 px-2 rounded-md border border-line bg-surface text-[13px]"><option value=">=">≥</option><option value="<=">≤</option></select>
-                                  <input value={rule.value} onChange={(e) => setRule({ ...rule, value: e.target.value })} placeholder={RULE_METRICS.find((m) => m.key === rule.metric)?.kind === "pct" ? "ex. 20 (%)" : "ex. 2,5"} className="w-28 h-9 px-2 rounded-md border border-line bg-surface text-[13px]" />
+                                  <input value={rule.value} onChange={(e) => setRule({ ...rule, value: e.target.value })} inputMode="decimal" aria-label="Seuil" aria-invalid={rule.value !== "" && !Number.isFinite(Number(rule.value.replace(",", ".")))} placeholder={RULE_METRICS.find((m) => m.key === rule.metric)?.kind === "pct" ? "ex. 20 (%)" : "ex. 2,5"} className="w-28 h-9 px-2 rounded-md border border-line bg-surface text-[13px]" />
                                   <button onClick={() => { const m = RULE_METRICS.find((x) => x.key === rule.metric)!; const raw = Number(rule.value.replace(",", ".")); if (!Number.isFinite(raw)) return; const value = m.kind === "pct" ? raw / 100 : raw; void post("/api/alerts", { action: "rule", ticker: r.ticker, metric: m.key, op: rule.op, value, label: `${m.label} ${rule.op === ">=" ? "≥" : "≤"} ${rule.value}${m.kind === "pct" ? " %" : "×"}` }); setRule({ ...rule, value: "" }); }} className="h-9 px-3 rounded-md border border-line bg-surface text-[13px] inline-flex items-center gap-1"><Plus size={13} /> Ajouter</button>
                                 </div>
                               </div>

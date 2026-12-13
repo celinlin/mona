@@ -10,7 +10,7 @@ import { Library } from "@/components/documents/Library";
 import { JournalPanel, type JournalEntry } from "@/components/journal/JournalPanel";
 import { ago } from "@/lib/format";
 
-export const metadata = { title: "Research" };
+export const metadata = { title: "Research", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
 
 const TABS = [

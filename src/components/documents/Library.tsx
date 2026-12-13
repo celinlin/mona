@@ -72,6 +72,10 @@ export function Library({ docs, hits, q, typeLabels, companies, directUpload }: 
 
   const importUrl = async () => {
     if (!url.trim()) return;
+    if (!/^https?:\/\/[^\s/]+\.[^\s]+$/i.test(url.trim())) {
+      setReport([{ filename: url, error: "Adresse invalide : saisissez une URL complète commençant par https://" }]);
+      return;
+    }
     setUploading(true);
     const r = await fetch("/api/documents/url", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url }) });
     const j = await r.json();
@@ -122,7 +126,7 @@ export function Library({ docs, hits, q, typeLabels, companies, directUpload }: 
         <div className="rounded-md border border-line bg-surface p-4 flex flex-col justify-center gap-2">
           <div className="text-[13px] font-medium flex items-center gap-1.5"><Link2 size={14} /> Importer depuis une URL publique</div>
           <div className="flex gap-2">
-            <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…/rapport-annuel-2025.pdf" className={`${field} flex-1 min-w-0`} />
+            <input type="url" inputMode="url" maxLength={2000} aria-label="URL du document" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…/rapport-annuel-2025.pdf" className={`${field} flex-1 min-w-0`} />
             <button onClick={importUrl} disabled={uploading} className="h-9 px-3 rounded-md bg-ink text-bg text-[13px]">Importer</button>
           </div>
           <div className="text-[11.5px] text-ink-3">Uniquement des rapports dont la réutilisation est autorisée. Les dépôts SEC s’importent en un clic depuis la fiche entreprise.</div>

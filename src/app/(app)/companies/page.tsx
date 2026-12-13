@@ -5,7 +5,7 @@ import { CompanySearch } from "@/components/company/CompanySearch";
 import { ago } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Companies" };
+export const metadata = { title: "Entreprises cotées : états financiers SEC", description: "Recherchez parmi environ 10 000 sociétés cotées aux États-Unis : chiffre d'affaires, marges, dette et flux de trésorerie issus des dépôts SEC.", alternates: { canonical: "/companies" } };
 
 const FEATURED = [
   { group: "Technologie US", tickers: ["MSFT", "GOOGL", "AMZN", "AAPL", "NVDA", "META"] },

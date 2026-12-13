@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Wordmark } from "@/components/Shell";
+import { Wordmark } from "@/components/Wordmark";
 
 export function AuthShell({ title, subtitle, children }: { title: string; subtitle: string; children: React.ReactNode }) {
   return (

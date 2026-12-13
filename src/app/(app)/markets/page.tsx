@@ -7,7 +7,7 @@ import { MarketsView } from "@/components/markets/MarketsView";
 import { dateFr } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Markets" };
+export const metadata = { title: "Marchés : indices, taux, devises, matières premières", description: "Indices boursiers, taux directeurs et obligataires, devises et matières premières, avec la source et l'heure de chaque cotation.", alternates: { canonical: "/markets" } };
 
 export default async function Markets({ searchParams }: { searchParams: Promise<{ s?: string }> }) {
   const [{ s }, user, quotes, macro, runs] = await Promise.all([searchParams, currentUser(), getQuotes(), getMacro(), lastRuns()]);

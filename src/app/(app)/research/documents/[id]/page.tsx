@@ -10,6 +10,8 @@ import { Badge, Section } from "@/components/ui";
 import { AskButton } from "@/components/AskButton";
 import { AssistantScopeSetter } from "@/components/Shell";
 import { DocumentActions } from "@/components/documents/DocumentActions";
+
+export const metadata = { title: "Document", robots: { index: false, follow: false } };
 import { dateFr } from "@/lib/format";
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");

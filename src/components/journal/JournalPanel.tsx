@@ -42,8 +42,8 @@ export function JournalPanel({ companyId, entries, companyName, showCompany }: {
         <select value={kind} onChange={(e) => setKind(e.target.value)} className="w-full h-10 px-3 rounded-lg border border-line bg-surface text-[14px]">
           {Object.entries(KINDS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
         </select>
-        <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Hypothèse, argument, question…" className="w-full h-10 px-3 rounded-lg border border-line bg-surface text-[14px]" />
-        <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={5} placeholder="Développez, citez vos sources (métrique, document p. X)…" className="w-full px-3 py-2 rounded-lg border border-line bg-surface text-[14px] resize-y" />
+        <input value={title} onChange={(e) => setTitle(e.target.value)} required maxLength={200} aria-label="Titre de l’entrée" placeholder="Hypothèse, argument, question…" className="w-full h-10 px-3 rounded-lg border border-line bg-surface text-[14px]" />
+        <textarea value={body} onChange={(e) => setBody(e.target.value)} maxLength={20000} aria-label="Développement" rows={5} placeholder="Développez, citez vos sources (métrique, document p. X)…" className="w-full px-3 py-2 rounded-lg border border-line bg-surface text-[14px] resize-y" />
         <label className="flex items-center gap-2 text-[13px] text-ink-2"><CalendarClock size={14} /> Revoir le <input type="date" value={review} onChange={(e) => setReview(e.target.value)} className="h-8 px-2 rounded-md border border-line bg-surface" /></label>
         <button className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg bg-ink text-bg text-[13px] font-medium"><Plus size={14} /> Ajouter</button>
         <p className="text-[11.5px] text-ink-3">Fixez une date de revue pour vérifier plus tard si l’hypothèse s’est réalisée.</p>

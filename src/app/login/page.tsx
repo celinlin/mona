@@ -7,7 +7,7 @@ import { AuthShell } from "../AuthShell";
 import { GoogleButton } from "../GoogleButton";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Connexion" };
+export const metadata = { title: "Connexion", description: "Connectez-vous à mona. avec votre compte Google pour suivre un portefeuille, une watchlist et vos documents de recherche.", alternates: { canonical: "/login" } };
 
 export default async function Login({ searchParams }: { searchParams: Promise<{ next?: string; error?: string }> }) {
   const { next = "/", error } = await searchParams;
@@ -18,7 +18,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
   return (
     <AuthShell title="Connexion" subtitle="Accédez à votre espace de recherche privé.">
       {error && <p role="alert" className="text-[13px] text-down mb-4">{error}</p>}
-      {mode === "supabase" && <GoogleButton url={process.env.NEXT_PUBLIC_SUPABASE_URL!} anonKey={process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!} next={safe} />}
+      {mode === "supabase" && <GoogleButton next={safe} />}
       {mode === "supabase" && <p className="text-[12px] text-ink-3 mt-4 leading-relaxed">mona. demande uniquement votre identité Google (nom, adresse e-mail). Aucun accès à Gmail, Drive ou vos contacts.</p>}
       {mode === "local" && (
         <>

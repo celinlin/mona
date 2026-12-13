@@ -3,8 +3,14 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { Newspaper, LineChart, Building2, BookOpenText, Sigma, ListFilter, Wallet, Settings, Search, Bell, Moon, Sun, Menu, X, MessageSquareText, LogIn } from "lucide-react";
-import { CommandPalette } from "./CommandPalette";
-import { Assistant } from "./Assistant";
+import dynamic from "next/dynamic";
+import { SiteFooter } from "./SiteFooter";
+import { Wordmark } from "./Wordmark";
+export { Wordmark };
+
+// loaded after first paint: keeps the command palette, the assistant and the chart library out of the initial bundle
+const CommandPalette = dynamic(() => import("./CommandPalette").then((m) => m.CommandPalette), { ssr: false });
+const Assistant = dynamic(() => import("./Assistant").then((m) => m.Assistant), { ssr: false });
 
 export const NAV = [
   { href: "/", label: "Today", hint: "Actualité financière du jour", icon: Newspaper },
@@ -36,14 +42,6 @@ export function AssistantScopeSetter({ scope }: { scope: AssistantScope }) {
     return () => setScope(null);
   }, [key, setScope]);
   return null;
-}
-
-export function Wordmark({ size = 22 }: { size?: number }) {
-  return (
-    <span className="display leading-none select-none" style={{ fontSize: size }} aria-label="mona.">
-      mona<span className="text-sage">.</span>
-    </span>
-  );
 }
 
 export function Shell({ user, unread, authAvailable, children }: { user: { name: string } | null; unread: number; authAvailable: boolean; children: React.ReactNode }) {
@@ -172,13 +170,23 @@ export function Shell({ user, unread, authAvailable, children }: { user: { name:
                 {unread > 0 && <span className="absolute top-1 right-0.5 min-w-4 h-4 px-1 rounded-full bg-down text-white text-[10px] font-semibold flex items-center justify-center num">{unread}</span>}
               </Link>
             )}
-            <button onClick={() => askAssistant()} className="flex items-center gap-2 h-8 px-3 ml-1 rounded-md bg-accent text-accent-ink text-[13px] font-medium hover:opacity-90">
+            <button
+              onClick={() => askAssistant()}
+              aria-label="Assistant"
+              className={`flex items-center gap-2 h-8 px-3 ml-1 rounded-md text-[13px] font-medium ${user || !authAvailable ? "bg-accent text-accent-ink hover:opacity-90" : "border border-line text-ink-2 hover:border-line-strong"}`}
+            >
               <MessageSquareText size={14} strokeWidth={1.75} />
               <span className="hidden sm:inline">Assistant</span>
-              <kbd className="hidden md:inline text-[10.5px] font-mono opacity-60">⌘J</kbd>
+              <kbd className="hidden md:inline text-[10.5px] font-mono opacity-80">⌘J</kbd>
             </button>
+            {!user && authAvailable && (
+              <Link href={login} className="flex items-center h-8 px-3.5 ml-2 rounded-md bg-accent text-accent-ink text-[13px] font-medium hover:opacity-90 whitespace-nowrap">
+                Créer mon espace<span className="hidden sm:inline">&nbsp;gratuit</span>
+              </Link>
+            )}
           </header>
-          <main className="flex-1 min-w-0 px-4 lg:px-10 pt-7 pb-28 lg:pb-14">{children}</main>
+          <main className="flex-1 min-w-0 px-4 lg:px-10 pt-7 pb-10">{children}</main>
+          <SiteFooter className="px-4 lg:px-10 pt-5 pb-24 lg:pb-8 border-t border-line" />
         </div>
       </div>
 

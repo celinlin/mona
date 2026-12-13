@@ -115,7 +115,7 @@ export function Assistant({ open, initialQuestion, nonce, scope, onClose }: { op
             })}
           </div>
           <form onSubmit={(e) => { e.preventDefault(); void send(q); }} className="flex items-end gap-2 rounded-md border border-line bg-surface px-3 py-2 focus-within:border-accent transition-colors">
-            <textarea ref={input} rows={1} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(q); } }} placeholder="Posez une question financière…" className="flex-1 resize-none bg-transparent outline-none text-[14.5px] max-h-40 py-1" />
+            <textarea ref={input} rows={1} maxLength={4000} aria-label="Question" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(q); } }} placeholder="Posez une question financière…" className="flex-1 resize-none bg-transparent outline-none text-[14.5px] max-h-40 py-1" />
             <button disabled={busy || !q.trim()} aria-label="Envoyer" className="h-8 w-8 rounded-lg bg-accent text-accent-ink flex items-center justify-center disabled:opacity-40"><ArrowUp size={16} /></button>
           </form>
           <p className="text-[11px] text-ink-3 px-1">Aide à l’analyse, pas un conseil en investissement personnalisé.</p>

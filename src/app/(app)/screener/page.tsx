@@ -6,7 +6,7 @@ import { PageHeader, Empty } from "@/components/ui";
 import { dateFr } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Screener" };
+export const metadata = { title: "Screener d'actions", description: "Filtrez les sociétés cotées par croissance, marges, rentabilité et endettement, à partir des données XBRL de la SEC.", alternates: { canonical: "/screener" } };
 
 const COLS: MetricKey[] = ["revenue", "revenue_growth_yoy", "operating_margin", "net_margin", "roe", "fcf_margin", "debt_to_equity"];
 const COMPONENT_LABEL: Record<string, string> = { quality: "Qualité", growth: "Croissance", profitability: "Rentabilité", balanceSheet: "Bilan", valuation: "Valorisation" };
@@ -167,9 +167,10 @@ function Row({ row }: { row: ScreenerRow }) {
   return (
     <tr className="rule-b align-top">
       <td className="py-2 pr-3 font-sans sticky left-0 bg-bg">
-        <details>
+        <div className="flex items-baseline">
+        {row.ticker ? <Link href={`/companies/${row.ticker}`} className="font-mono text-[12px] mr-2 hover:underline shrink-0 inline-block min-w-6 py-0.5">{row.ticker}</Link> : null}
+        <details className="min-w-0">
           <summary className="cursor-pointer list-none">
-            {row.ticker ? <Link href={`/companies/${row.ticker}`} className="font-mono text-[12px] mr-2 hover:underline">{row.ticker}</Link> : null}
             <span className="text-[13px]">{row.name}</span>
             {row.loc && <span className="text-[11px] text-ink-3 ml-1.5">{row.loc.replace(/-$/, "")}</span>}
           </summary>
@@ -186,6 +187,7 @@ function Row({ row }: { row: ScreenerRow }) {
             </div>
           </div>
         </details>
+        </div>
       </td>
       <td className="py-2 px-3 text-right">{row.score != null ? row.score.toFixed(0) : <span className="text-ink-3 text-[11.5px] font-sans" title={row.scoreReason}>n.d.</span>}</td>
       {COLS.map((k) => {

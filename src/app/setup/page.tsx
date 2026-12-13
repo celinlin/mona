@@ -5,6 +5,7 @@ import { AuthForm } from "../AuthForm";
 import { AuthShell } from "../AuthShell";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Créer un compte local", robots: { index: false, follow: false } };
 
 export default async function Setup() {
   if (authMode() !== "local" || (await localUserCount()) > 0) redirect("/login");

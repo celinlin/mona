@@ -4,7 +4,7 @@ import { PageHeader } from "@/components/ui";
 import { CompareView, type CompareCompany } from "@/components/company/CompareView";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Comparaison" };
+export const metadata = { title: "Comparer des entreprises", description: "Comparez les états financiers publiés de plusieurs entreprises cotées, avec les écarts de comparabilité signalés.", alternates: { canonical: "/companies/compare" } };
 
 export default async function ComparePage({ searchParams }: { searchParams: Promise<{ t?: string }> }) {
   const tickers = [...new Set((await searchParams).t?.split(",").map((s) => s.trim().toUpperCase()).filter(Boolean) ?? [])].slice(0, 15);

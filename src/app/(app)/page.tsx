@@ -3,11 +3,11 @@ import { currentUser, touchVisit } from "@/lib/server/auth";
 import { buildBrief, loadStories, type BriefItem, type StoryRow } from "@/lib/server/brief";
 import { getMacro, getQuotes, type Quote } from "@/lib/server/providers/market";
 import { lastSuccess } from "@/lib/server/jobs/runner";
-import { Sparkline } from "@/components/charts";
+import { Sparkline } from "@/components/Sparkline";
 import { StatusTag } from "@/components/Verification";
 import { ago, dateFr, price, signedPct } from "@/lib/format";
 
-export const metadata = { title: "Today" };
+export const metadata = { title: "Actualité financière du jour", description: "Les marchés et l'actualité économique du jour en français : indices, taux, devises et articles des principales sources, avec date et origine de chaque information.", alternates: { canonical: "/" } };
 export const dynamic = "force-dynamic";
 
 const TOPICS: [string, string][] = [
@@ -125,6 +125,11 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
         <div>
           <div className="eyebrow">{today}</div>
           <h1 className="display text-[40px] md:text-[48px] leading-none mt-2">Today</h1>
+          {!user && (
+            <p className="text-ink-2 text-[14.5px] mt-3 max-w-xl leading-relaxed">
+              Marchés, entreprises cotées et actualité financière en français, avec la source de chaque chiffre. Gratuit, sans publicité.
+            </p>
+          )}
         </div>
         <div className="text-[12px] text-ink-3 md:text-right leading-relaxed">
           Cours différés · {quotesAt ? `mis à jour ${ago(quotesAt)}` : "non chargés"}
