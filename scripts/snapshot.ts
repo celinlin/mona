@@ -13,7 +13,7 @@ import path from "node:path";
 const JOBS = ["sec_directory", "market_quotes", "macro", "news", "screener", "daily_brief", "data_quality"] as const;
 
 async function main() {
-  if (process.env.DATABASE_URL) {
+  if (process.env.DATABASE_URL || process.env.POSTGRES_URL) {
     console.log("snapshot: DATABASE_URL défini — instantané inutile, ignoré.");
     return;
   }

@@ -35,6 +35,25 @@ export function dataDir(...parts: string[]) {
 }
 export const nowIso = () => new Date().toISOString();
 
+/**
+ * Postgres connection string: DATABASE_URL, or POSTGRES_URL as created by the Vercel ↔ Supabase integration.
+ * Only `sslmode` is kept from the query string (the integration adds provider-specific parameters that
+ * PostgreSQL would reject as unknown startup options).
+ */
+export function databaseUrl(): string | undefined {
+  const raw = process.env.DATABASE_URL || process.env.POSTGRES_URL;
+  if (!raw) return undefined;
+  try {
+    const u = new URL(raw);
+    const ssl = u.searchParams.get("sslmode");
+    u.search = "";
+    if (ssl) u.searchParams.set("sslmode", ssl);
+    return u.toString();
+  } catch {
+    return raw;
+  }
+}
+
 // ISO strings for timestamps, plain strings for dates, numbers for int8/numeric.
 const TS = (v: string) => {
   const s = v.includes(" ") && !v.includes("T") ? v.replace(" ", "T") : v;
@@ -111,9 +130,10 @@ declare global {
 }
 
 async function open(): Promise<Db> {
-  const url = process.env.DATABASE_URL;
+  const url = databaseUrl();
   const db = url ? await openPostgres(url) : await openPglite();
-  if (db.kind === "pglite" || process.env.MONA_AUTO_MIGRATE === "1") await migrate(db);
+  // Vercel + Supabase: the schema is applied by the first instance that starts (serialized by an advisory lock).
+  if (db.kind === "pglite" || process.env.MONA_AUTO_MIGRATE === "1" || process.env.VERCEL) await migrate(db);
   return db;
 }
 
@@ -161,6 +181,9 @@ export async function migrate(db: Db) {
     if (done.has(f)) continue;
     const script = fs.readFileSync(path.join(dir, f), "utf8");
     await db.tx(async (t) => {
+      // concurrent instances: one applies the file, the others wait then skip it
+      await t.query("select pg_advisory_xact_lock(712004)");
+      if ((await t.query("select 1 from mona_migrations where name = $1", [f])).length) return;
       for (const stmt of splitSql(script)) await t.query(stmt);
       await t.query("insert into mona_migrations (name) values ($1)", [f]);
     });

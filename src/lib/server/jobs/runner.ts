@@ -208,7 +208,7 @@ declare global {
  * MONA_SCHEDULER=off (production uses GitHub Actions — never two planners for the same jobs).
  */
 export function startScheduler() {
-  if (globalThis.__monaScheduler || process.env.VERCEL || process.env.MONA_SCHEDULER === "off" || process.env.DATABASE_URL) return;
+  if (globalThis.__monaScheduler || process.env.VERCEL || process.env.MONA_SCHEDULER === "off" || process.env.DATABASE_URL || process.env.POSTGRES_URL) return;
   const tick = async () => {
     for (const [job, cfg] of Object.entries(JOBS) as [JobId, JobDef][]) {
       const last = await one<{ started_at: string }>("select started_at from sync_runs where job = $1 order by id desc limit 1", [job]);

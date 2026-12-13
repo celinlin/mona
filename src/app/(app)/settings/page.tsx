@@ -28,7 +28,7 @@ export default async function Settings() {
   const [runs, history, health, aiSend, aiOn] = await Promise.all([lastRuns(), runHistory(40), healthStats(), getSetting(user.id, "ai_send_documents", false), getSetting(user.id, "ai_enabled", true)]);
   const aiConfigured = !!process.env.ANTHROPIC_API_KEY && process.env.MONA_AI !== "off";
   const mode = authMode();
-  const scheduler = process.env.GITHUB_ACTIONS || process.env.DATABASE_URL ? "GitHub Actions (planification serveur)" : process.env.MONA_SCHEDULER === "off" ? "désactivé sur cette instance" : "planificateur local du serveur Node";
+  const scheduler = process.env.VERCEL && process.env.MONA_EXTERNAL_SCHEDULER !== "1" ? "actualisation à la visite (Vercel), selon la cadence de chaque tâche" : process.env.GITHUB_ACTIONS || process.env.DATABASE_URL ? "GitHub Actions (planification serveur)" : process.env.MONA_SCHEDULER === "off" ? "désactivé sur cette instance" : "planificateur local du serveur Node";
   const usageByProvider = new Map<string, { calls: number; errors: number }>();
   const today = new Date().toISOString().slice(0, 10);
   for (const u of health.usage) if (u.day === today) usageByProvider.set(u.provider, { calls: u.calls, errors: u.errors });
