@@ -6,10 +6,14 @@ import ExcelJS from "exceljs";
 import JSZip from "jszip";
 import { makePdf } from "./fixtures/makePdf";
 
-// MONARCH_DATA_DIR must be set BEFORE db-dependent modules are imported (dynamic imports below).
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "monarch-docs-"));
-process.env.MONARCH_DATA_DIR = tmp;
-delete process.env.MONARCH_DB_PATH;
+// Storage dir and in-memory PostgreSQL must be configured BEFORE db-dependent modules are imported.
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "mona-docs-"));
+process.env.MONA_DATA_DIR = tmp;
+process.env.MONA_DB = "memory";
+delete process.env.DATABASE_URL;
+delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+const U1 = "11111111-1111-4111-8111-111111111111";
+const U2 = "22222222-2222-4222-8222-222222222222";
 
 type Parse = typeof import("@/lib/server/documents/parse");
 type Analyze = typeof import("@/lib/server/documents/analyze");
@@ -34,19 +38,12 @@ beforeAll(async () => {
   chunk = await import("@/lib/server/documents/chunk");
   text = await import("@/lib/server/documents/text");
   dbMod = await import("@/lib/server/db");
-  const d = dbMod.db();
-  const ins = d.prepare("INSERT OR IGNORE INTO users (id, email, name, password_hash, created_at) VALUES (?, ?, ?, 'x', ?)");
-  ins.run(1, "a@test", "A", new Date().toISOString());
-  ins.run(2, "b@test", "B", new Date().toISOString());
-  d.prepare("INSERT OR IGNORE INTO companies (id, cik, ticker, name, created_at) VALUES (1, '0000000001', 'ACME', 'Acme Industries SA', ?)").run(
-    new Date().toISOString(),
-  );
-  d.prepare("INSERT OR IGNORE INTO ticker_directory (ticker, cik, name, exchange) VALUES ('GLBX', '0000000002', 'Globex Corp', 'NYSE')").run();
+  await dbMod.q("insert into profiles (id, email) values ($1,'a@test'),($2,'b@test') on conflict do nothing", [U1, U2]);
+  await dbMod.q("insert into companies (cik, ticker, name) values ('0000000001', 'ACME', 'Acme Industries SA') on conflict do nothing");
+  await dbMod.q("insert into ticker_directory (ticker, cik, name, exchange) values ('GLBX', '0000000002', 'Globex Corp', 'NYSE') on conflict do nothing");
 });
 
 afterAll(() => {
-  globalThis.__monarchDb?.close();
-  globalThis.__monarchDb = undefined;
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 
@@ -487,30 +484,30 @@ describe("parseDocument", () => {
 describe("store & search", () => {
   let id2024 = 0;
   let id2025 = 0;
+  const chunkCount = async (id: number) => (await dbMod.one<{ n: number }>("select count(*)::int n from document_chunks where document_id = $1", [id]))!.n;
 
   it("creates, deduplicates and processes documents", async () => {
     const pdf2025 = makePdf(DEU_2025);
-    const created = store.createDocument(1, { filename: "Acme DEU 2025.pdf", mime: "application/pdf", buffer: pdf2025 });
+    const created = await store.createDocument(U1, { filename: "Acme DEU 2025.pdf", mime: "application/pdf", buffer: pdf2025 });
     id2025 = created.id;
     expect(created.duplicateOf).toBeUndefined();
-    const dup = store.createDocument(1, { filename: "copie.pdf", mime: "application/pdf", buffer: pdf2025 });
+    const dup = await store.createDocument(U1, { filename: "copie.pdf", mime: "application/pdf", buffer: pdf2025 });
     expect(dup).toEqual({ id: id2025, duplicateOf: id2025 });
     // another user uploading the same file gets their own document
-    const other = store.createDocument(2, { filename: "x.pdf", mime: "application/pdf", buffer: pdf2025 });
+    const other = await store.createDocument(U2, { filename: "x.pdf", mime: "application/pdf", buffer: pdf2025 });
     expect(other.id).not.toBe(id2025);
-    expect(() => store.createDocument(1, { filename: "bad.pdf", mime: "application/pdf", buffer: Buffer.from("PK\u0003\u0004zzz") })).toThrow(/ne correspond pas/);
+    await expect(store.createDocument(U1, { filename: "bad.pdf", mime: "application/pdf", buffer: Buffer.from("PK\u0003\u0004zzz") })).rejects.toThrow(/ne correspond pas/);
 
-    id2024 = store.createDocument(1, { filename: "Acme DEU 2024.pdf", mime: "application/pdf", buffer: makePdf(DEU_2024) }).id;
+    id2024 = (await store.createDocument(U1, { filename: "Acme DEU 2024.pdf", mime: "application/pdf", buffer: makePdf(DEU_2024) })).id;
     expect(await store.processDocument(id2024)).toBe("ready");
     const n = await store.processQueue(10);
     expect(n).toBe(2); // id2025 + user 2's copy
 
-    const doc = store.getDocument(1, id2025)!;
+    const doc = (await store.getDocument(U1, id2025))!;
     expect(doc).toMatchObject({
       status: "ready",
       docType: "universal_registration",
       fiscalYear: 2025,
-      companyId: 1,
       issuer: "Acme Industries SA",
       currency: "EUR",
       units: "millions",
@@ -518,88 +515,93 @@ describe("store & search", () => {
       pageCount: 4,
       previousVersionId: id2024,
     });
+    expect(doc.companyId).toBeTruthy();
     expect(doc.metrics.find((m) => m.metric === "revenue")).toMatchObject({ value: 12345.6, page: 2 });
     expect(doc.warnings.some((w) => /instructions adressées à une IA/.test(w))).toBe(true);
     expect(doc.summary?.method).toBe("extractive");
-    expect(store.getDocument(2, id2025)).toBeNull();
-    expect(store.getPage(1, id2025, 2)?.text).toContain("Chiffre d'affaires");
-    expect(store.getPage(2, id2025, 2)).toBeNull();
-    expect(store.getSuspiciousPassages(1, id2025)[0].page).toBe(4);
+    expect(await store.getDocument(U2, id2025)).toBeNull();
+    expect((await store.getPage(U1, id2025, 2))?.text).toContain("Chiffre d'affaires");
+    expect(await store.getPage(U2, id2025, 2)).toBeNull();
+    expect((await store.getSuspiciousPassages(U1, id2025))[0].page).toBe(4);
   });
 
   it("is idempotent when reprocessing", async () => {
-    const count = () =>
-      (dbMod.db().prepare("SELECT COUNT(*) n FROM document_chunks WHERE document_id = ?").get(id2025) as { n: number }).n;
-    const before = count();
+    const before = await chunkCount(id2025);
     await store.processDocument(id2025);
-    expect(count()).toBe(before);
-    const fts = dbMod.db().prepare("SELECT COUNT(*) n FROM chunks_fts WHERE chunks_fts MATCH '\"cyberattaque\"'").get() as { n: number };
-    expect(fts.n).toBe(2); // user 1 + user 2 copies, no stale duplicates
+    expect(await chunkCount(id2025)).toBe(before);
+    const fts = await dbMod.one<{ n: number }>("select count(*)::int n from document_chunks where tsv @@ to_tsquery('simple', 'cyberattaque')");
+    expect(fts!.n).toBe(2); // user 1 + user 2 copies, no stale duplicates
   });
 
-  it("finds the right page with FTS and isolates users", () => {
-    const hits = search.searchChunks(1, "cyberattaque systèmes d'information");
+  it("finds the right page with FTS and isolates users", async () => {
+    const hits = await search.searchChunks(U1, "cyberattaque systèmes d'information");
     expect(hits.length).toBeGreaterThan(0);
     expect(hits[0]).toMatchObject({ documentId: id2025, page: 3 });
     expect(hits[0].snippet).toMatch(/<mark>cyberattaque<\/mark>/i);
     // user 2 only sees their own copy, never user 1's chunks
-    const hits2 = search.searchChunks(2, "cyberattaque");
+    const hits2 = await search.searchChunks(U2, "cyberattaque");
     expect(hits2.length).toBeGreaterThan(0);
     expect(hits2.every((h) => h.documentId !== id2025 && h.documentId !== id2024)).toBe(true);
-    expect(search.searchChunks(1, "cyberattaque", { documentIds: [id2024] })).toEqual([]);
-    // hostile FTS syntax is neutralized
-    expect(() => search.searchChunks(1, 'NEAR(" OR * ) AND -- "')).not.toThrow();
-    expect(search.buildFtsQuery("le chiffre d'affaires")).toBe('"chiffre"* OR "affaires"*');
-    expect(search.buildFtsQuery("de la")).toBeNull();
-    const lib = search.searchLibrary(1, "risque de change");
+    expect(await search.searchChunks(U1, "cyberattaque", { documentIds: [id2024] })).toEqual([]);
+    // hostile query syntax is neutralized
+    await expect(search.searchChunks(U1, 'NEAR(" OR * ) AND -- " :* & | !')).resolves.toBeDefined();
+    expect(search.buildTsQuery("de la")).toBeNull();
+    expect(search.buildTsQuery("le chiffre d'affaires")).toMatch(/chiffre/);
+    const lib = await search.searchLibrary(U1, "risque de change");
     expect(lib.map((l) => l.documentId).sort()).toEqual([id2024, id2025].sort());
     expect(lib[0].passages[0].page).toBe(3);
   });
 
   it("escapes HTML in snippets", async () => {
-    const id = store.createDocument(1, {
-      filename: "x.html",
-      mime: "text/html",
-      buffer: Buffer.from("<html><body><p>Le titre &lt;img src=x onerror=alert(1)&gt; concerne la souveraineté numérique.</p></body></html>"),
-    }).id;
+    const id = (
+      await store.createDocument(U1, {
+        filename: "x.html",
+        mime: "text/html",
+        buffer: Buffer.from("<html><body><p>Le titre &lt;img src=x onerror=alert(1)&gt; concerne la souveraineté numérique.</p></body></html>"),
+      })
+    ).id;
     await store.processDocument(id);
-    const hits = search.searchChunks(1, "souveraineté");
+    const hits = await search.searchChunks(U1, "souveraineté");
     expect(hits[0].snippet).toContain("&lt;img");
     expect(hits[0].snippet).not.toContain("<img");
-    store.deleteDocument(1, id);
+    await store.deleteDocument(U1, id);
   });
 
-  it("lists with filters and diffs stored documents", () => {
-    expect(store.listDocuments(1).map((d) => d.id)).toEqual(expect.arrayContaining([id2024, id2025]));
-    expect(store.listDocuments(1, { year: 2024 }).map((d) => d.id)).toEqual([id2024]);
-    expect(store.listDocuments(1, { q: "cyberattaque" }).map((d) => d.id)).toEqual([id2025]);
-    expect(store.listDocuments(2, { companyId: 1 }).every((d) => d.userId === 2)).toBe(true);
-    const diff = store.diffStoredDocuments(1, id2024, id2025)!;
+  it("lists with filters and diffs stored documents", async () => {
+    expect((await store.listDocuments(U1)).map((d) => d.id)).toEqual(expect.arrayContaining([id2024, id2025]));
+    expect((await store.listDocuments(U1, { year: 2024 })).map((d) => d.id)).toEqual([id2024]);
+    expect((await store.listDocuments(U1, { q: "cyberattaque" })).map((d) => d.id)).toEqual([id2025]);
+    expect((await store.listDocuments(U2)).every((d) => d.id !== id2025 && d.id !== id2024)).toBe(true);
+    const diff = (await store.diffStoredDocuments(U1, id2024, id2025))!;
     expect(diff.figures.find((f) => f.metric === "net_debt")).toMatchObject({ comparable: true, change: -300 });
     expect(diff.newRisks.some((r) => /cyberattaque/.test(r.text))).toBe(true);
-    expect(store.diffStoredDocuments(2, id2024, id2025)).toBeNull();
+    expect(await store.diffStoredDocuments(U2, id2024, id2025)).toBeNull();
   });
 
   it("stores errors and needs_ocr statuses", async () => {
-    const scan = store.createDocument(1, { filename: "scan.pdf", mime: "application/pdf", buffer: makePdf([null]) }).id;
+    const scan = (await store.createDocument(U1, { filename: "scan.pdf", mime: "application/pdf", buffer: makePdf([null]) })).id;
     expect(await store.processDocument(scan)).toBe("needs_ocr");
-    const doc = store.getDocument(1, scan)!;
+    const doc = (await store.getDocument(U1, scan))!;
     expect(doc.warnings[0]).toMatch(/OCR requis/);
     // corrupt PDF: valid magic, broken body
-    const bad = store.createDocument(1, { filename: "bad.pdf", mime: "application/pdf", buffer: Buffer.from("%PDF-1.4\ngarbage") }).id;
+    const bad = (await store.createDocument(U1, { filename: "bad.pdf", mime: "application/pdf", buffer: Buffer.from("%PDF-1.4\ngarbage") })).id;
     expect(await store.processDocument(bad)).toBe("error");
-    expect(store.getDocument(1, bad)?.error).toBeTruthy();
+    expect((await store.getDocument(U1, bad))?.error).toBeTruthy();
   });
 
-  it("deletes documents, FTS rows and files (user-scoped)", () => {
-    const file = store.getDocumentFile(1, id2024)!.path;
-    expect(fs.existsSync(file)).toBe(true);
-    expect(store.deleteDocument(2, id2024)).toBe(false);
-    expect(store.deleteDocument(1, id2024)).toBe(true);
-    expect(fs.existsSync(file)).toBe(false);
-    expect(store.getDocument(1, id2024)).toBeNull();
-    expect(search.searchChunks(1, "risque de change").every((h) => h.documentId !== id2024)).toBe(true);
-    const orphan = dbMod.db().prepare("SELECT COUNT(*) n FROM document_chunks WHERE document_id = ?").get(id2024) as { n: number };
-    expect(orphan.n).toBe(0);
+  it("deletes documents, chunks and files (user-scoped)", async () => {
+    expect(await store.getDocumentFile(U2, id2024)).toBeNull();
+    const file = await store.getDocumentFile(U1, id2024);
+    expect(file?.data.length).toBeGreaterThan(0);
+    const key = (await dbMod.one<{ storage_path: string }>("select storage_path from documents where id = $1", [id2024]))!.storage_path;
+    const onDisk = path.join(tmp, "documents", key);
+    expect(fs.existsSync(onDisk)).toBe(true);
+    expect(await store.deleteDocument(U2, id2024)).toBe(false);
+    expect(await store.deleteDocument(U1, id2024)).toBe(true);
+    expect(await store.getDocument(U1, id2024)).toBeNull();
+    expect((await search.searchChunks(U1, "risque de change")).every((h) => h.documentId !== id2024)).toBe(true);
+    expect(await chunkCount(id2024)).toBe(0);
+    // the file is gone from storage too (no other document references the same object)
+    expect(fs.existsSync(onDisk)).toBe(false);
   });
 });

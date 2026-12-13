@@ -1,0 +1,866 @@
+{
+ "_comment": "FAKE test data - not real SEC values. Missing keys => 404; keys listed in _errors => HTTP 500.",
+ "_errors": [
+  "GrossProfit/USD/CY2025"
+ ],
+ "frames": {
+  "RevenueFromContractWithCustomerExcludingAssessedTax/USD/CY2023": {
+   "taxonomy": "us-gaap",
+   "tag": "RevenueFromContractWithCustomerExcludingAssessedTax",
+   "ccp": "CY2023",
+   "uom": "USD",
+   "label": "RevenueFromContractWithCustomerExcludingAssessedTax",
+   "pts": 1,
+   "data": [
+    {
+     "accn": "0000000000-24-001001",
+     "cik": 1001,
+     "entityName": "ALPHA TEST CORP",
+     "loc": "US-CA",
+     "start": "2023-01-01",
+     "end": "2023-12-31",
+     "val": 100000000.0
+    }
+   ]
+  },
+  "RevenueFromContractWithCustomerExcludingAssessedTax/USD/CY2024": {
+   "taxonomy": "us-gaap",
+   "tag": "RevenueFromContractWithCustomerExcludingAssessedTax",
+   "ccp": "CY2024",
+   "uom": "USD",
+   "label": "RevenueFromContractWithCustomerExcludingAssessedTax",
+   "pts": 2,
+   "data": [
+    {
+     "accn": "0000000000-25-001001",
+     "cik": 1001,
+     "entityName": "ALPHA TEST CORP",
+     "loc": "US-CA",
+     "start": "2024-01-01",
+     "end": "2024-12-31",
+     "val": 110000000.0
+    },
+    {
+     "accn": "0000000000-25-001003",
+     "cik": 1003,
+     "entityName": "GAMMA TEST CO",
+     "loc": "US-NY",
+     "start": "2024-01-01",
+     "end": "2024-12-31",
+     "val": 400000000.0
+    }
+   ]
+  },
+  "RevenueFromContractWithCustomerExcludingAssessedTax/USD/CY2025": {
+   "taxonomy": "us-gaap",
+   "tag": "RevenueFromContractWithCustomerExcludingAssessedTax",
+   "ccp": "CY2025",
+   "uom": "USD",
+   "label": "RevenueFromContractWithCustomerExcludingAssessedTax",
+   "pts": 2,
+   "data": [
+    {
+     "accn": "0000000000-26-001001",
+     "cik": 1001,
+     "entityName": "ALPHA TEST CORP",
+     "loc": "US-CA",
+     "start": "2025-01-01",
+     "end": "2025-12-31",
+     "val": 121000000.0
+    },
+    {
+     "accn": "0000000000-26-001003",
+     "cik": 1003,
+     "entityName": "GAMMA TEST CO",
+     "loc": "US-NY",
+     "start": "2025-01-01",
+     "end": "2025-12-31",
+     "val": 500000000.0
+    }
+   ]
+  },
+  "Revenues/USD/CY2023": {
+   "taxonomy": "us-gaap",
+   "tag": "Revenues",
+   "ccp": "CY2023",
+   "uom": "USD",
+   "label": "Revenues",
+   "pts": 2,
+   "data": [
+    {
+     "accn": "0000000000-24-001002",
+     "cik": 1002,
+     "entityName": "BETA TEST INC",
+     "loc": "GB-",
+     "start": "2023-01-01",
+     "end": "2023-12-31",
+     "val": 200000000.0
+    },
+    {
+     "accn": "0000000000-24-001003",
+     "cik": 1003,
+     "entityName": "GAMMA TEST CO",
+     "loc": "US-NY",
+     "start": "2023-01-01",
+     "end": "2023-12-31",
+     "val": 0
+    }
+   ]
+  },
+  "Revenues/USD/CY2024": {
+   "taxonomy": "us-gaap",
+   "tag": "Revenues",
+   "ccp": "CY2024",
+   "uom": "USD",
+   "label": "Revenues",
+   "pts": 1,
+   "data": [
+    {
+     "accn": "0000000000-25-001002",
+     "cik": 1002,
+     "entityName": "BETA TEST INC",
+     "loc": "GB-",
+     "start": "2024-01-01",
+     "end": "2024-12-31",
+     "val": 180000000.0
+    }
+   ]
+  },
+  "Revenues/USD/CY2025": {
+   "taxonomy": "us-gaap",
+   "tag": "Revenues",
+   "ccp": "CY2025",
+   "uom": "USD",
+   "label": "Revenues",
+   "pts": 2,
+   "data": [
+    {
+     "accn": "0000000000-26-001002",
+     "cik": 1002,
+     "entityName": "BETA TEST INC",
+     "loc": "GB-",
+     "start": "2025-01-01",
+     "end": "2025-12-31",
+     "val": 220000000.0
+    },
+    {
+     "accn": "0000000000-26-001003",
+     "cik": 1003,
+     "entityName": "GAMMA TEST CO",
+     "loc": "US-NY",
+     "start": "2025-01-01",
+     "end": "2025-12-31",
+     "val": 520000000.0
+    }
+   ]
+  },
+  "GrossProfit/USD/CY2023": {
+   "taxonomy": "us-gaap",
+   "tag": "GrossProfit",
+   "ccp": "CY2023",
+   "uom": "USD",
+   "label": "GrossProfit",
+   "pts": 1,
+   "data": [
+    {
+     "accn": "0000000000-24-001001",
+     "cik": 1001,
+     "entityName": "ALPHA TEST CORP",
+     "loc": "US-CA",
+     "start": "2023-01-01",
+     "end": "2023-12-31",
+     "val": 50000000.0
+    }
+   ]
+  },
+  "GrossProfit/USD/CY2024": {
+   "taxonomy": "us-gaap",
+   "tag": "GrossProfit",
+   "ccp": "CY2024",
+   "uom": "USD",
+   "label": "GrossProfit",
+   "pts": 1,
+   "data": [
+    {
+     "accn": "0000000000-25-001001",
+     "cik": 1001,
+     "entityName": "ALPHA TEST CORP",
+     "loc": "US-CA",
+     "start": "2024-01-01",
+     "end": "2024-12-31",
+     "val": 50000000.0
+    }
+   ]
+  },
+  "OperatingIncomeLoss/USD/CY2023": {
+   "taxonomy": "us-gaap",
+   "tag": "OperatingIncomeLoss",
+   "ccp": "CY2023",
+   "uom": "USD",
+   "label": "OperatingIncomeLoss",
+   "pts": 3,
+   "data": [
+    {
+     "accn": "0000000000-24-001001",
+     "cik": 1001,
+     "entityName": "ALPHA TEST CORP",
+     "loc": "US-CA",
+     "start": "2023-01-01",
+     "end": "2023-12-31",
+     "val": 20000000.0
+    },
+    {
+     "accn": "0000000000-24-001002",
+     "cik": 1002,
+     "entityName": "BETA TEST INC",
+     "loc": "GB-",
+     "start": "2023-01-01",
+     "end": "2023-12-31",
+     "val": 5000000.0
+    },
+    {
+     "accn": "0000000000-24-001003",
+     "cik": 1003,
+     "entityName": "GAMMA TEST CO",
+     "loc": "US-NY",
+     "start": "2023-01-01",
+     "end": "2023-12-31",
+     "val": 40000000.0
+    }
+   ]
+  },
+  "OperatingIncomeLoss/USD/CY2024": {
+   "taxonomy": "us-gaap",
+   "tag": "OperatingIncomeLoss",
+   "ccp": "CY2024",
+   "uom": "USD",
+   "label": "OperatingIncomeLoss",
+   "pts": 3,
+   "data": [
+    {
+     "accn": "0000000000-25-001001",
+     "cik": 1001,
+     "entityName": "ALPHA TEST CORP",
+     "loc": "US-CA",
+     "start": "2024-01-01",
+     "end": "2024-12-31",
+     "val": 25000000.0
+    },
+    {
+     "accn": "0000000000-25-001002",
+     "cik": 1002,
+     "entityName": "BETA TEST INC",
+     "loc": "GB-",
+     "start": "2024-01-01",
+     "end": "2024-12-31",
+     "val": 8000000.0
+    },
+    {
+     "accn": "0000000000-25-001003",
+     "cik": 1003,
+     "entityName": "GAMMA TEST CO",
+     "loc": "US-NY",
+     "start": "2024-01-01",
+     "end": "2024-12-31",
+     "val": 45000000.0
+    }
+   ]
+  },
+  "OperatingIncomeLoss/USD/CY2025": {
+   "taxonomy": "us-gaap",
+   "tag": "OperatingIncomeLoss",
+   "ccp": "CY2025",
+   "uom": "USD",
+   "label": "OperatingIncomeLoss",
+   "pts": 3,
+   "data": [
+    {
+     "accn": "0000000000-26-001001",
+     "cik": 1001,
+     "entityName": "ALPHA TEST CORP",
+     "loc": "US-CA",
+     "start": "2025-01-01",
+     "end": "2025-12-31",
+     "val": 30000000.0
+    },
+    {
+     "accn": "0000000000-26-001002",
+     "cik": 1002,
+     "entityName": "BETA TEST INC",
+     "loc": "GB-",
+     "start": "2025-01-01",
+     "end": "2025-12-31",
+     "val": 10000000.0
+    },
+    {
+     "accn": "0000000000-26-001003",
+     "cik": 1003,
+     "entityName": "GAMMA TEST CO",
+     "loc": "US-NY",
+     "start": "2025-01-01",
+     "end": "2025-12-31",
+     "val": 60000000.0
+    }
+   ]
+  },
+  "NetIncomeLoss/USD/CY2023": {
+   "taxonomy": "us-gaap",
+   "tag": "NetIncomeLoss",
+   "ccp": "CY2023",
+   "uom": "USD",
+   "label": "NetIncomeLoss",
+   "pts": 3,
+   "data": [
+    {
+     "accn": "0000000000-24-001001",
+     "cik": 1001,
+     "entityName": "ALPHA TEST CORP",
+     "loc": "US-CA",
+     "start": "2023-01-01",
+     "end": "2023-12-31",
+     "val": 15000000.0
+    },
+    {
+     "accn": "0000000000-24-001002",
+     "cik": 1002,
+     "entityName": "BETA TEST INC",
+     "loc": "GB-",
+     "start": "2023-01-01",
+     "end": "2023-12-31",
+     "val": -2000000.0
+    },
+    {
+     "accn": "0000000000-24-001003",
+     "cik": 1003,
+     "entityName": "GAMMA TEST CO",
+     "loc": "US-NY",
+     "start": "2023-01-01",
+     "end": "2023-12-31",
+     "val": 30000000.0
+    }
+   ]
+  },
+  "NetIncomeLoss/USD/CY2024": {
+   "taxonomy": "us-gaap",
+   "tag": "NetIncomeLoss",
+   "ccp": "CY2024",
+   "uom": "USD",
+   "label": "NetIncomeLoss",
+   "pts": 3,
+   "data": [
+    {
+     "accn": "0000000000-25-001001",
+     "cik": 1001,
+     "entityName": "ALPHA TEST CORP",
+     "loc": "US-CA",
+     "start": "2024-01-01",
+     "end": "2024-12-31",
+     "val": 18000000.0
+    },
+    {
+     "accn": "0000000000-25-001002",
+     "cik": 1002,
+     "entityName": "BETA TEST INC",
+     "loc": "GB-",
+     "start": "2024-01-01",
+     "end": "2024-12-31",
+     "val": -4000000.0
+    },
+    {
+     "accn": "0000000000-25-001003",
+     "cik": 1003,
+     "entityName": "GAMMA TEST CO",
+     "loc": "US-NY",
+     "start": "2024-01-01",
+     "end": "2024-12-31",
+     "val": 40000000.0
+    }
+   ]
+  },
+  "NetIncomeLoss/USD/CY2025": {
+   "taxonomy": "us-gaap",
+   "tag": "NetIncomeLoss",
+   "ccp": "CY2025",
+   "uom": "USD",
+   "label": "NetIncomeLoss",
+   "pts": 4,
+   "data": [
+    {
+     "accn": "0000000000-26-001001",
+     "cik": 1001,
+     "entityName": "ALPHA TEST CORP",
+     "loc": "US-CA",
+     "start": "2025-01-01",
+     "end": "2025-12-31",
+     "val": 20000000.0
+    },
+    {
+     "accn": "0000000000-26-001002",
+     "cik": 1002,
+     "entityName": "BETA TEST INC",
+     "loc": "GB-",
+     "start": "2025-01-01",
+     "end": "2025-12-31",
+     "val": -5000000.0
+    },
+    {
+     "accn": "0000000000-26-001003",
+     "cik": 1003,
+     "entityName": "GAMMA TEST CO",
+     "loc": "US-NY",
+     "start": "2025-01-01",
+     "end": "2025-12-31",
+     "val": 50000000.0
+    },
+    {
+     "accn": "0000000000-26-001004",
+     "cik": 1004,
+     "entityName": "DELTA TEST HOLDINGS",
+     "loc": "-",
+     "start": "2025-01-01",
+     "end": "2025-12-31",
+     "val": 7000000.0
+    }
+   ]
+  },
+  "NetCashProvidedByUsedInOperatingActivities/USD/CY2023": {
+   "taxonomy": "us-gaap",
+   "tag": "NetCashProvidedByUsedInOperatingActivities",
+   "ccp": "CY2023",
+   "uom": "USD",
+   "label": "NetCashProvidedByUsedInOperatingActivities",
+   "pts": 3,
+   "data": [
+    {
+     "accn": "0000000000-24-001001",
+     "cik": 1001,
+     "entityName": "ALPHA TEST CORP",
+     "loc": "US-CA",
+     "start": "2023-01-01",
+     "end": "2023-12-31",
+     "val": 40000000.0
+    },
+    {
+     "accn": "0000000000-24-001002",
+     "cik": 1002,
+     "entityName": "BETA TEST INC",
+     "loc": "GB-",
+     "start": "2023-01-01",
+     "end": "2023-12-31",
+     "val": 12000000.0
+    },
+    {
+     "accn": "0000000000-24-001003",
+     "cik": 1003,
+     "entityName": "GAMMA TEST CO",
+     "loc": "US-NY",
+     "start": "2023-01-01",
+     "end": "2023-12-31",
+     "val": 80000000.0
+    }
+   ]
+  },
+  "PaymentsToAcquirePropertyPlantAndEquipment/USD/CY2023": {
+   "taxonomy": "us-gaap",
+   "tag": "PaymentsToAcquirePropertyPlantAndEquipment",
+   "ccp": "CY2023",
+   "uom": "USD",
+   "label": "PaymentsToAcquirePropertyPlantAndEquipment",
+   "pts": 2,
+   "data": [
+    {
+     "accn": "0000000000-24-001001",
+     "cik": 1001,
+     "entityName": "ALPHA TEST CORP",
+     "loc": "US-CA",
+     "start": "2023-01-01",
+     "end": "2023-12-31",
+     "val": 10000000.0
+    },
+    {
+     "accn": "0000000000-24-001002",
+     "cik": 1002,
+     "entityName": "BETA TEST INC",
+     "loc": "GB-",
+     "start": "2023-01-01",
+     "end": "2023-12-31",
+     "val": 15000000.0
+    }
+   ]
+  },
+  "NetCashProvidedByUsedInOperatingActivities/USD/CY2024": {
+   "taxonomy": "us-gaap",
+   "tag": "NetCashProvidedByUsedInOperatingActivities",
+   "ccp": "CY2024",
+   "uom": "USD",
+   "label": "NetCashProvidedByUsedInOperatingActivities",
+   "pts": 3,
+   "data": [
+    {
+     "accn": "0000000000-25-001001",
+     "cik": 1001,
+     "entityName": "ALPHA TEST CORP",
+     "loc": "US-CA",
+     "start": "2024-01-01",
+     "end": "2024-12-31",
+     "val": 40000000.0
+    },
+    {
+     "accn": "0000000000-25-001002",
+     "cik": 1002,
+     "entityName": "BETA TEST INC",
+     "loc": "GB-",
+     "start": "2024-01-01",
+     "end": "2024-12-31",
+     "val": 12000000.0
+    },
+    {
+     "accn": "0000000000-25-001003",
+     "cik": 1003,
+     "entityName": "GAMMA TEST CO",
+     "loc": "US-NY",
+     "start": "2024-01-01",
+     "end": "2024-12-31",
+     "val": 80000000.0
+    }
+   ]
+  },
+  "PaymentsToAcquirePropertyPlantAndEquipment/USD/CY2024": {
+   "taxonomy": "us-gaap",
+   "tag": "PaymentsToAcquirePropertyPlantAndEquipment",
+   "ccp": "CY2024",
+   "uom": "USD",
+   "label": "PaymentsToAcquirePropertyPlantAndEquipment",
+   "pts": 2,
+   "data": [
+    {
+     "accn": "0000000000-25-001001",
+     "cik": 1001,
+     "entityName": "ALPHA TEST CORP",
+     "loc": "US-CA",
+     "start": "2024-01-01",
+     "end": "2024-12-31",
+     "val": 10000000.0
+    },
+    {
+     "accn": "0000000000-25-001002",
+     "cik": 1002,
+     "entityName": "BETA TEST INC",
+     "loc": "GB-",
+     "start": "2024-01-01",
+     "end": "2024-12-31",
+     "val": 15000000.0
+    }
+   ]
+  },
+  "NetCashProvidedByUsedInOperatingActivities/USD/CY2025": {
+   "taxonomy": "us-gaap",
+   "tag": "NetCashProvidedByUsedInOperatingActivities",
+   "ccp": "CY2025",
+   "uom": "USD",
+   "label": "NetCashProvidedByUsedInOperatingActivities",
+   "pts": 3,
+   "data": [
+    {
+     "accn": "0000000000-26-001001",
+     "cik": 1001,
+     "entityName": "ALPHA TEST CORP",
+     "loc": "US-CA",
+     "start": "2025-01-01",
+     "end": "2025-12-31",
+     "val": 40000000.0
+    },
+    {
+     "accn": "0000000000-26-001002",
+     "cik": 1002,
+     "entityName": "BETA TEST INC",
+     "loc": "GB-",
+     "start": "2025-01-01",
+     "end": "2025-12-31",
+     "val": 12000000.0
+    },
+    {
+     "accn": "0000000000-26-001003",
+     "cik": 1003,
+     "entityName": "GAMMA TEST CO",
+     "loc": "US-NY",
+     "start": "2025-01-01",
+     "end": "2025-12-31",
+     "val": 80000000.0
+    }
+   ]
+  },
+  "PaymentsToAcquirePropertyPlantAndEquipment/USD/CY2025": {
+   "taxonomy": "us-gaap",
+   "tag": "PaymentsToAcquirePropertyPlantAndEquipment",
+   "ccp": "CY2025",
+   "uom": "USD",
+   "label": "PaymentsToAcquirePropertyPlantAndEquipment",
+   "pts": 2,
+   "data": [
+    {
+     "accn": "0000000000-26-001001",
+     "cik": 1001,
+     "entityName": "ALPHA TEST CORP",
+     "loc": "US-CA",
+     "start": "2025-01-01",
+     "end": "2025-12-31",
+     "val": 10000000.0
+    },
+    {
+     "accn": "0000000000-26-001002",
+     "cik": 1002,
+     "entityName": "BETA TEST INC",
+     "loc": "GB-",
+     "start": "2025-01-01",
+     "end": "2025-12-31",
+     "val": 15000000.0
+    }
+   ]
+  },
+  "EarningsPerShareDiluted/USD-per-shares/CY2024": {
+   "taxonomy": "us-gaap",
+   "tag": "EarningsPerShareDiluted",
+   "ccp": "CY2024",
+   "uom": "USD/shares",
+   "label": "EarningsPerShareDiluted",
+   "pts": 3,
+   "data": [
+    {
+     "accn": "0000000000-25-001001",
+     "cik": 1001,
+     "entityName": "ALPHA TEST CORP",
+     "loc": "US-CA",
+     "start": "2024-01-01",
+     "end": "2024-12-31",
+     "val": 2.0
+    },
+    {
+     "accn": "0000000000-25-001002",
+     "cik": 1002,
+     "entityName": "BETA TEST INC",
+     "loc": "GB-",
+     "start": "2024-01-01",
+     "end": "2024-12-31",
+     "val": -0.5
+    },
+    {
+     "accn": "0000000000-25-001003",
+     "cik": 1003,
+     "entityName": "GAMMA TEST CO",
+     "loc": "US-NY",
+     "start": "2024-01-01",
+     "end": "2024-12-31",
+     "val": 1.25
+    }
+   ]
+  },
+  "EarningsPerShareDiluted/USD-per-shares/CY2025": {
+   "taxonomy": "us-gaap",
+   "tag": "EarningsPerShareDiluted",
+   "ccp": "CY2025",
+   "uom": "USD/shares",
+   "label": "EarningsPerShareDiluted",
+   "pts": 3,
+   "data": [
+    {
+     "accn": "0000000000-26-001001",
+     "cik": 1001,
+     "entityName": "ALPHA TEST CORP",
+     "loc": "US-CA",
+     "start": "2025-01-01",
+     "end": "2025-12-31",
+     "val": 2.0
+    },
+    {
+     "accn": "0000000000-26-001002",
+     "cik": 1002,
+     "entityName": "BETA TEST INC",
+     "loc": "GB-",
+     "start": "2025-01-01",
+     "end": "2025-12-31",
+     "val": -0.5
+    },
+    {
+     "accn": "0000000000-26-001003",
+     "cik": 1003,
+     "entityName": "GAMMA TEST CO",
+     "loc": "US-NY",
+     "start": "2025-01-01",
+     "end": "2025-12-31",
+     "val": 1.25
+    }
+   ]
+  },
+  "Assets/USD/CY2025Q4I": {
+   "taxonomy": "us-gaap",
+   "tag": "Assets",
+   "ccp": "CY2025Q4I",
+   "uom": "USD",
+   "label": "Assets",
+   "pts": 4,
+   "data": [
+    {
+     "accn": "0000000000-26-001001",
+     "cik": 1001,
+     "entityName": "ALPHA TEST CORP",
+     "loc": "US-CA",
+     "end": "2025-12-31",
+     "val": 400000000.0
+    },
+    {
+     "accn": "0000000000-26-001002",
+     "cik": 1002,
+     "entityName": "BETA TEST INC",
+     "loc": "GB-",
+     "end": "2025-12-31",
+     "val": 500000000.0
+    },
+    {
+     "accn": "0000000000-26-001003",
+     "cik": 1003,
+     "entityName": "GAMMA TEST CO",
+     "loc": "US-NY",
+     "end": "2025-12-31",
+     "val": 2000000000.0
+    },
+    {
+     "accn": "0000000000-26-001004",
+     "cik": 1004,
+     "entityName": "DELTA TEST HOLDINGS",
+     "loc": "-",
+     "end": "2025-12-31",
+     "val": 90000000.0
+    }
+   ]
+  },
+  "Liabilities/USD/CY2025Q4I": {
+   "taxonomy": "us-gaap",
+   "tag": "Liabilities",
+   "ccp": "CY2025Q4I",
+   "uom": "USD",
+   "label": "Liabilities",
+   "pts": 3,
+   "data": [
+    {
+     "accn": "0000000000-26-001001",
+     "cik": 1001,
+     "entityName": "ALPHA TEST CORP",
+     "loc": "US-CA",
+     "end": "2025-12-31",
+     "val": 200000000.0
+    },
+    {
+     "accn": "0000000000-26-001002",
+     "cik": 1002,
+     "entityName": "BETA TEST INC",
+     "loc": "GB-",
+     "end": "2025-12-31",
+     "val": 550000000.0
+    },
+    {
+     "accn": "0000000000-26-001003",
+     "cik": 1003,
+     "entityName": "GAMMA TEST CO",
+     "loc": "US-NY",
+     "end": "2025-12-31",
+     "val": 1000000000.0
+    }
+   ]
+  },
+  "StockholdersEquity/USD/CY2025Q4I": {
+   "taxonomy": "us-gaap",
+   "tag": "StockholdersEquity",
+   "ccp": "CY2025Q4I",
+   "uom": "USD",
+   "label": "StockholdersEquity",
+   "pts": 3,
+   "data": [
+    {
+     "accn": "0000000000-26-001001",
+     "cik": 1001,
+     "entityName": "ALPHA TEST CORP",
+     "loc": "US-CA",
+     "end": "2025-12-31",
+     "val": 100000000.0
+    },
+    {
+     "accn": "0000000000-26-001002",
+     "cik": 1002,
+     "entityName": "BETA TEST INC",
+     "loc": "GB-",
+     "end": "2025-12-31",
+     "val": -50000000.0
+    },
+    {
+     "accn": "0000000000-26-001003",
+     "cik": 1003,
+     "entityName": "GAMMA TEST CO",
+     "loc": "US-NY",
+     "end": "2025-12-31",
+     "val": 1000000000.0
+    }
+   ]
+  },
+  "CashAndCashEquivalentsAtCarryingValue/USD/CY2025Q4I": {
+   "taxonomy": "us-gaap",
+   "tag": "CashAndCashEquivalentsAtCarryingValue",
+   "ccp": "CY2025Q4I",
+   "uom": "USD",
+   "label": "CashAndCashEquivalentsAtCarryingValue",
+   "pts": 3,
+   "data": [
+    {
+     "accn": "0000000000-26-001001",
+     "cik": 1001,
+     "entityName": "ALPHA TEST CORP",
+     "loc": "US-CA",
+     "end": "2025-12-31",
+     "val": 50000000.0
+    },
+    {
+     "accn": "0000000000-26-001002",
+     "cik": 1002,
+     "entityName": "BETA TEST INC",
+     "loc": "GB-",
+     "end": "2025-12-31",
+     "val": 20000000.0
+    },
+    {
+     "accn": "0000000000-26-001003",
+     "cik": 1003,
+     "entityName": "GAMMA TEST CO",
+     "loc": "US-NY",
+     "end": "2025-12-31",
+     "val": 300000000.0
+    }
+   ]
+  },
+  "LongTermDebt/USD/CY2025Q4I": {
+   "taxonomy": "us-gaap",
+   "tag": "LongTermDebt",
+   "ccp": "CY2025Q4I",
+   "uom": "USD",
+   "label": "LongTermDebt",
+   "pts": 2,
+   "data": [
+    {
+     "accn": "0000000000-26-001001",
+     "cik": 1001,
+     "entityName": "ALPHA TEST CORP",
+     "loc": "US-CA",
+     "end": "2025-12-31",
+     "val": 30000000.0
+    },
+    {
+     "accn": "0000000000-26-001002",
+     "cik": 1002,
+     "entityName": "BETA TEST INC",
+     "loc": "GB-",
+     "end": "2025-12-31",
+     "val": 300000000.0
+    }
+   ]
+  }
+ }
+}

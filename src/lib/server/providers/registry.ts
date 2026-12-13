@@ -8,7 +8,9 @@ import "server-only";
 export type ProviderInfo = {
   id: string;
   name: string;
-  kind: "fundamentals" | "filings" | "market" | "macro" | "fx" | "news" | "ai";
+  kind: "fundamentals" | "filings" | "market" | "macro" | "fx" | "news" | "ai" | "auth";
+  /** usage-accounting id in provider_usage (defaults to id) */
+  usageId?: string;
   coverage: string;
   latency: string;
   licence: string;
@@ -53,26 +55,59 @@ export const PROVIDERS: ProviderInfo[] = [
     official: true,
   },
   {
+    id: "bls",
+    name: "U.S. Bureau of Labor Statistics — API publique v1",
+    kind: "macro",
+    coverage: "CPI (indice des prix), chômage. Utilisé en relais lorsque FRED est inaccessible.",
+    latency: "Publication mensuelle officielle.",
+    licence: "Domaine public (gouvernement US). API v1 sans clé : 25 requêtes/jour.",
+    url: "https://www.bls.gov/developers/",
+    enabled: () => true,
+    official: true,
+  },
+  {
+    id: "nyfed",
+    name: "Federal Reserve Bank of New York — Reference rates API",
+    kind: "macro",
+    coverage: "Taux effectif des Fed Funds (EFFR). Relais officiel de FRED.",
+    latency: "Publication quotidienne (J+1 ouvré).",
+    licence: "Données publiques de la Fed de New York, réutilisation avec citation.",
+    url: "https://markets.newyorkfed.org/static/docs/markets-api.html",
+    enabled: () => true,
+    official: true,
+  },
+  {
+    id: "news",
+    name: "Flux RSS d'institutions et de médias économiques",
+    kind: "news",
+    coverage: "Communiqués de banques centrales, régulateurs, offices statistiques et titres de médias économiques (voir la liste des flux).",
+    latency: "Toutes les 3 heures (GitHub Actions), requêtes conditionnelles.",
+    licence: "Titre, lien et extrait fournis par le flux, avec attribution. Aucun texte intégral, aucun contournement de paywall.",
+    url: "https://github.com/celinlin/monarch/blob/main/src/lib/server/news/feeds.ts",
+    enabled: () => true,
+    official: false,
+  },
+  {
+    id: "supabase",
+    name: "Supabase — authentification Google, PostgreSQL, stockage privé",
+    kind: "auth",
+    coverage: "Comptes, données personnelles isolées par RLS, documents dans un bucket privé.",
+    latency: "—",
+    licence: "Offre gratuite Supabase (500 Mo de base, 1 Go de stockage, mise en pause après 7 jours d'inactivité).",
+    url: "https://supabase.com",
+    requiresKey: "NEXT_PUBLIC_SUPABASE_URL",
+    enabled: () => !!(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY),
+    official: false,
+  },
+  {
     id: "yahoo",
     name: "Yahoo Finance — endpoint chart (non officiel)",
     kind: "market",
     coverage: "Indices mondiaux, matières premières (futures), cryptoactifs, cours des actions.",
     latency: "Différé (généralement 15–20 min selon la place ; certaines données en fin de séance).",
-    licence: "API non documentée, usage personnel uniquement, sans redistribution. Désactivable (MONARCH_DISABLE_YAHOO=1). À remplacer par un fournisseur sous licence (FMP, etc.) pour tout autre usage.",
+    licence: "API non documentée, usage personnel uniquement, sans redistribution. Désactivable (MONA_DISABLE_YAHOO=1). À remplacer par un fournisseur sous licence (FMP, etc.) pour tout autre usage.",
     url: "https://finance.yahoo.com",
-    enabled: () => process.env.MONARCH_DISABLE_YAHOO !== "1",
-    official: false,
-  },
-  {
-    id: "fmp",
-    name: "Financial Modeling Prep",
-    kind: "market",
-    coverage: "Cours, calendrier de résultats, estimations, actualités (selon abonnement).",
-    latency: "Selon l'offre souscrite.",
-    licence: "Commerciale — conditions de l'abonnement.",
-    url: "https://site.financialmodelingprep.com",
-    requiresKey: "FMP_API_KEY",
-    enabled: () => !!process.env.FMP_API_KEY,
+    enabled: () => process.env.MONA_DISABLE_YAHOO !== "1",
     official: false,
   },
   {

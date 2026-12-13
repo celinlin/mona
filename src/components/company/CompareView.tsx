@@ -2,7 +2,7 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { X, AlertTriangle, Sparkles, NotebookPen } from "lucide-react";
+import { X, AlertTriangle, NotebookPen } from "lucide-react";
 import type { CompactSeries, MetricMeta } from "@/lib/server/fundamentals/view";
 import { fmt, type Kind } from "@/lib/format";
 import { CompanySearch } from "./CompanySearch";
@@ -15,7 +15,8 @@ const DEFAULT = ["revenue", "revenue_growth", "operating_margin", "fcf_margin", 
 
 export function CompareView({ companies, catalog, errors }: { companies: CompareCompany[]; catalog: MetricMeta[]; errors: string[] }) {
   const router = useRouter();
-  const { askAssistant, demo } = useShell();
+  const { askAssistant, signedIn } = useShell();
+  const demo = !signedIn;
   const [metrics, setMetrics] = useState<string[]>(DEFAULT);
   const [years, setYears] = useState(5);
   const [saved, setSaved] = useState(false);
@@ -44,7 +45,7 @@ export function CompareView({ companies, catalog, errors }: { companies: Compare
 
   const save = async () => {
     const lines = metrics.map((k) => `${meta[k]?.label} : ${companies.map((c) => `${c.ticker} ${fmt(stats(c, k)?.last.v, meta[k]?.kind as Kind, c.currency)}`).join(" · ")}`);
-    await fetch("/api/journal", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "note", title: `Comparaison ${tickers.join(", ")}`, body: `${lines.join("\n")}\n\nLimites : ${limits.join(" ") || "aucune majeure"}\nLien : /companies/compare?t=${tickers.join(",")}\nSource : SEC EDGAR XBRL, ratios MONARCH.`, attachments: [{ type: "comparison", tickers, metrics }] }) });
+    await fetch("/api/journal", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "note", title: `Comparaison ${tickers.join(", ")}`, body: `${lines.join("\n")}\n\nLimites : ${limits.join(" ") || "aucune majeure"}\nLien : /companies/compare?t=${tickers.join(",")}\nSource : SEC EDGAR XBRL, ratios mona..`, attachments: [{ type: "comparison", tickers, metrics }] }) });
     setSaved(true);
   };
 
@@ -53,8 +54,8 @@ export function CompareView({ companies, catalog, errors }: { companies: Compare
       <div className="grid lg:grid-cols-[1fr_auto] gap-3 items-start">
         <CompanySearch onPick={(t) => !tickers.includes(t) && go([...tickers, t])} placeholder="Ajouter une société…" />
         <div className="flex gap-2">
-          <button onClick={() => askAssistant(`Compare ${tickers.join(", ")} sur la croissance, la rentabilité et la valorisation`, { label: tickers.join(" · ") })} disabled={tickers.length < 2} className="inline-flex items-center gap-1.5 h-14 px-4 rounded-xl bg-ink text-bg text-[13.5px] disabled:opacity-40"><Sparkles size={15} /> Analyser</button>
-          {!demo && <button onClick={save} disabled={!tickers.length || saved} className="inline-flex items-center gap-1.5 h-14 px-4 rounded-xl border border-line bg-surface text-[13.5px]"><NotebookPen size={15} />{saved ? "Enregistrée" : "Enregistrer"}</button>}
+          <button onClick={() => askAssistant(`Compare ${tickers.join(", ")} sur la croissance, la rentabilité et la valorisation`, { label: tickers.join(" · ") })} disabled={tickers.length < 2} className="inline-flex items-center gap-1.5 h-14 px-4 rounded-md bg-ink text-bg text-[13.5px] disabled:opacity-40">Analyser</button>
+          {!demo && <button onClick={save} disabled={!tickers.length || saved} className="inline-flex items-center gap-1.5 h-14 px-4 rounded-md border border-line bg-surface text-[13.5px]"><NotebookPen size={15} />{saved ? "Enregistrée" : "Enregistrer"}</button>}
         </div>
       </div>
       <div className="flex flex-wrap gap-2">
@@ -67,18 +68,18 @@ export function CompareView({ companies, catalog, errors }: { companies: Compare
         ))}
       </div>
       {errors.map((e) => <div key={e} className="text-[13px] text-down">{e}</div>)}
-      {limits.length > 0 && <div className="rounded-lg bg-warn-soft text-warn px-3.5 py-2.5 text-[13px] space-y-1">{limits.map((l) => <div key={l} className="flex gap-2"><AlertTriangle size={14} className="shrink-0 mt-0.5" />{l}</div>)}</div>}
+      {limits.length > 0 && <div className="rounded-md bg-warn-soft text-warn px-3.5 py-2.5 text-[13px] space-y-1">{limits.map((l) => <div key={l} className="flex gap-2"><AlertTriangle size={14} className="shrink-0 mt-0.5" />{l}</div>)}</div>}
 
       {companies.length > 0 && (
         <>
           <div className="flex flex-wrap items-center gap-3">
-            <div className="inline-flex rounded-lg border border-line p-0.5 bg-surface">{[3, 5, 10].map((y) => <button key={y} onClick={() => setYears(y)} className={`h-7 px-2.5 rounded-md text-[12.5px] ${years === y ? "bg-ink text-bg" : "text-ink-2"}`}>{y} ans</button>)}</div>
-            <select onChange={(e) => { if (e.target.value && !metrics.includes(e.target.value)) setMetrics([...metrics, e.target.value]); e.target.value = ""; }} className="h-9 px-2.5 rounded-lg border border-line bg-surface text-[13px]" defaultValue="">
+            <div className="inline-flex rounded-md border border-line p-0.5 bg-surface">{[3, 5, 10].map((y) => <button key={y} onClick={() => setYears(y)} className={`h-7 px-2.5 rounded-md text-[12.5px] ${years === y ? "bg-ink text-bg" : "text-ink-2"}`}>{y} ans</button>)}</div>
+            <select onChange={(e) => { if (e.target.value && !metrics.includes(e.target.value)) setMetrics([...metrics, e.target.value]); e.target.value = ""; }} className="h-9 px-2.5 rounded-md border border-line bg-surface text-[13px]" defaultValue="">
               <option value="">+ Ajouter un indicateur</option>
               {catalog.filter((m) => !metrics.includes(m.key)).map((m) => <option key={m.key} value={m.key}>{m.group} — {m.label}</option>)}
             </select>
           </div>
-          <div className="overflow-x-auto scroll-thin border border-line rounded-xl bg-surface">
+          <div className="overflow-x-auto scroll-thin border border-line rounded-md bg-surface">
             <table className="w-full text-[13px] num">
               <thead>
                 <tr className="border-b border-line">
@@ -115,7 +116,7 @@ export function CompareView({ companies, catalog, errors }: { companies: Compare
               </tbody>
             </table>
           </div>
-          <p className="text-[11.5px] text-ink-3">En gras : meilleure valeur selon le sens de l’indicateur (constat, pas un jugement d’investissement). n. p. = non pertinent pour le secteur. Source : SEC EDGAR XBRL ; ratios calculés par le moteur MONARCH.</p>
+          <p className="text-[11.5px] text-ink-3">En gras : meilleure valeur selon le sens de l’indicateur (constat, pas un jugement d’investissement). n. p. = non pertinent pour le secteur. Source : SEC EDGAR XBRL ; ratios calculés par le moteur mona..</p>
           <div className="grid md:grid-cols-2 gap-8">
             {metrics.filter((k) => meta[k]?.kind !== "currency" || new Set(companies.map((c) => c.currency)).size === 1).map((k) => (
               <section key={k}>

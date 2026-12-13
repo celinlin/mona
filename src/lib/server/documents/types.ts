@@ -223,7 +223,7 @@ export type DocumentStage = "parsing" | "classifying" | "extracting" | "indexing
 /** camelCase mapping of the `documents` table (JSON columns decoded). */
 export interface DocumentRow {
   id: number;
-  userId: number;
+  userId: string;
   filename: string;
   mime: string;
   ext: string;

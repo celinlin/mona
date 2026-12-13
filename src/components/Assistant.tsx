@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { X, Sparkles, ArrowUp, BookOpen, GitCompare, Search, Calculator, ShieldAlert, ExternalLink, AlertTriangle, CheckCircle2, NotebookPen } from "lucide-react";
+import { X, MessageSquareText, ArrowUp, BookOpen, GitCompare, Search, Calculator, ShieldAlert, ExternalLink, AlertTriangle, CheckCircle2, NotebookPen } from "lucide-react";
 import type { Answer, AnswerBlock, AssistantMode, Role } from "@/lib/ai-types";
 import type { AssistantScope } from "./Shell";
 import { SeriesChart, Legend } from "./charts";
@@ -71,7 +71,7 @@ export function Assistant({ open, initialQuestion, nonce, scope, onClose }: { op
       <div className="absolute inset-0 bg-black/20" onClick={onClose} />
       <aside className="relative w-full sm:w-[min(720px,92vw)] h-full bg-bg border-l border-line flex flex-col shadow-[var(--shadow)] fade-in">
         <header className="h-14 flex items-center gap-3 px-5 border-b border-line">
-          <Sparkles size={17} className="text-accent" />
+          <MessageSquareText size={16} strokeWidth={1.75} />
           <div className="flex-1 min-w-0">
             <div className="text-[14px] font-medium">Assistant de recherche</div>
             {scopeLabel && <div className="text-[11.5px] text-ink-3 truncate">Contexte : {scopeLabel}</div>}
@@ -86,14 +86,14 @@ export function Assistant({ open, initialQuestion, nonce, scope, onClose }: { op
               <p className="text-[13.5px] text-ink-2 leading-relaxed">Les réponses s’appuient uniquement sur les données connectées (SEC, BCE, FRED) et vos documents. Chaque élément est typé — fait, calcul, hypothèse, interprétation — et relié à sa source.</p>
               <div className="space-y-2">
                 {suggestions.map((s) => (
-                  <button key={s} onClick={() => send(s, "auto")} className="block w-full text-left px-4 py-3 rounded-xl border border-line bg-surface hover:border-line-strong text-[14px] transition-colors">{s}</button>
+                  <button key={s} onClick={() => send(s, "auto")} className="block w-full text-left px-4 py-3 rounded-md border border-line bg-surface hover:border-line-strong text-[14px] transition-colors">{s}</button>
                 ))}
               </div>
             </div>
           )}
           {turns.map((t, i) => (
             <div key={i} className="space-y-4">
-              <div className="flex justify-end"><div className="max-w-[85%] rounded-2xl rounded-br-md bg-surface-2 px-4 py-2.5 text-[14.5px]">{t.q}{t.mode !== "auto" && <span className="ml-2 text-[11px] text-ink-3 uppercase tracking-wide">{t.mode}</span>}</div></div>
+              <div className="flex justify-end"><div className="max-w-[85%] rounded-md bg-surface-2 px-4 py-2.5 text-[14.5px]">{t.q}{t.mode !== "auto" && <span className="ml-2 text-[11px] text-ink-3 uppercase tracking-wide">{t.mode}</span>}</div></div>
               {!t.answer && !t.error && <Thinking />}
               {t.error && <p className="text-down text-[14px]">{t.error}</p>}
               {t.answer && <AnswerView a={t.answer} onFollow={(f) => send(f, "auto")} />}
@@ -114,7 +114,7 @@ export function Assistant({ open, initialQuestion, nonce, scope, onClose }: { op
               );
             })}
           </div>
-          <form onSubmit={(e) => { e.preventDefault(); void send(q); }} className="flex items-end gap-2 rounded-xl border border-line bg-surface px-3 py-2 focus-within:border-accent transition-colors">
+          <form onSubmit={(e) => { e.preventDefault(); void send(q); }} className="flex items-end gap-2 rounded-md border border-line bg-surface px-3 py-2 focus-within:border-accent transition-colors">
             <textarea ref={input} rows={1} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void send(q); } }} placeholder="Posez une question financière…" className="flex-1 resize-none bg-transparent outline-none text-[14.5px] max-h-40 py-1" />
             <button disabled={busy || !q.trim()} aria-label="Envoyer" className="h-8 w-8 rounded-lg bg-accent text-accent-ink flex items-center justify-center disabled:opacity-40"><ArrowUp size={16} /></button>
           </form>
@@ -190,7 +190,7 @@ function Block({ b, a }: { b: AnswerBlock; a: Answer }) {
 }
 
 function AnswerView({ a, onFollow }: { a: Answer; onFollow: (q: string) => void }) {
-  const { demo } = useShell();
+  const { signedIn } = useShell();
   const [saved, setSaved] = useState(false);
   const save = async () => {
     const text = a.blocks.filter((b) => b.type === "text").map((b) => `[${ROLE[(b as { role: Role }).role].label}] ${(b as { text: string }).text}`).join("\n\n");
@@ -201,7 +201,7 @@ function AnswerView({ a, onFollow }: { a: Answer; onFollow: (q: string) => void 
   return (
     <article className="space-y-5">
       <div className="flex flex-wrap items-center gap-2 text-[11.5px]">
-        <span className={`px-2 h-5 rounded-full flex items-center font-medium ${a.mode === "llm" ? "bg-accent-soft text-accent" : "bg-surface-2 text-ink-2"}`}>{a.mode === "llm" ? "Synthèse IA vérifiée" : "Mode recherche (déterministe)"}</span>
+        <span className={`px-2 h-5 rounded-full flex items-center font-medium ${a.mode === "llm" ? "bg-accent-soft text-accent" : "bg-surface-2 text-ink-2"}`}>{a.mode === "llm" ? "Synthèse rédigée par IA, chiffres vérifiés" : "Mode recherche (déterministe)"}</span>
         {a.period && <span className="text-ink-3">Période : {a.period}</span>}
         {a.mode === "llm" && (a.verification.unverified.length ? <span className="flex items-center gap-1 text-warn"><AlertTriangle size={12} /> {a.verification.unverified.length} nombre(s) non vérifié(s)</span> : <span className="flex items-center gap-1 text-up"><CheckCircle2 size={12} /> {a.verification.checkedNumbers} nombres rapprochés des sources</span>)}
       </div>
@@ -233,7 +233,7 @@ function AnswerView({ a, onFollow }: { a: Answer; onFollow: (q: string) => void 
       <div className="flex flex-wrap gap-2">
         {a.followUps.map((f) => <button key={f} onClick={() => onFollow(f)} className="text-left text-[12.5px] px-3 py-1.5 rounded-full border border-line hover:border-accent hover:text-accent transition-colors">{f}</button>)}
       </div>
-      {!demo && <button onClick={save} disabled={saved} className="flex items-center gap-1.5 text-[12.5px] text-ink-2 hover:text-ink disabled:text-up"><NotebookPen size={14} />{saved ? "Enregistré dans le journal" : "Enregistrer dans le journal de recherche"}</button>}
+      {signedIn && <button onClick={save} disabled={saved} className="flex items-center gap-1.5 text-[12.5px] text-ink-2 hover:text-ink disabled:text-up"><NotebookPen size={14} />{saved ? "Enregistré dans le journal" : "Enregistrer dans le journal de recherche"}</button>}
     </article>
   );
 }

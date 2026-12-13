@@ -21,7 +21,7 @@ export function CompanySearch({ onPick, placeholder = "Rechercher une société 
   const pick = (t: string) => { setQ(""); setRes([]); if (onPick) onPick(t); else router.push(`/companies/${encodeURIComponent(t)}`); };
   return (
     <div className="relative">
-      <div className="flex items-center gap-3 h-14 px-4 rounded-xl border border-line bg-surface focus-within:border-accent shadow-[var(--shadow)]">
+      <div className="flex items-center gap-3 h-14 px-4 rounded-md border border-line bg-surface focus-within:border-accent shadow-[var(--shadow)]">
         {busy ? <Loader2 size={18} className="animate-spin text-ink-3" /> : <Search size={18} className="text-ink-3" />}
         <input value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "ArrowDown") setActive((a) => Math.min(a + 1, res.length - 1)); if (e.key === "ArrowUp") setActive((a) => Math.max(a - 1, 0)); if (e.key === "Enter" && res[active]) pick(res[active].ticker); }} placeholder={placeholder} className="flex-1 bg-transparent outline-none text-[16px]" aria-label="Rechercher une société" />
       </div>

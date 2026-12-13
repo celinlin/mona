@@ -1,166 +1,260 @@
 import "server-only";
-import { db, nowIso } from "./db";
-import { getMacro, getQuotes, type Quote } from "./providers/market";
+import { asUser, q } from "./db";
+import { getMacro, getQuotes, type MacroLatest, type Quote } from "./providers/market";
 import { describeFiling } from "./alerts";
 import { F } from "./fundamentals/metrics";
-import { parisDate } from "./jobs/runner";
 
 /**
- * Daily Intelligence Brief — composed deterministically from stored, sourced
- * data. Every item carries its sources; nothing is written that is not in the
- * database. (An LLM narrative layer may rephrase, never add facts.)
+ * Daily Brief — composed deterministically from stored, sourced data (market data, official series,
+ * SEC filings, news headlines as published by their sources). It never writes an interpretation:
+ * "why it matters" is only produced on request by the assistant and labelled as interpretation.
  */
-export type BriefSource = { label: string; url?: string; asOf?: string | null; provider: string };
-export type BriefItem = { text: string; detail?: string; tone?: "up" | "down" | "neutral" | "warn"; sources: BriefSource[]; at?: string | null; isNew?: boolean; href?: string };
+export type BriefSource = { label: string; url?: string; at?: string | null; kind: "official" | "media" | "market" | "filing" | "calc" };
+export type BriefItem = {
+  what: string; // what happened (fact)
+  detail?: string; // supporting facts
+  companies?: { ticker: string; name?: string }[];
+  categories?: string[];
+  eventAt?: string | null; // date of the event / observation
+  publishedAt?: string | null; // date of publication by the source
+  tone?: "up" | "down" | "neutral" | "warn";
+  sources: BriefSource[];
+  isNew?: boolean;
+  href?: string;
+  storyId?: string;
+};
 export type BriefSection = { id: string; question: string; items: BriefItem[]; empty: string };
-export type Brief = { date: string; generatedAt: string; sections: BriefSection[]; coverage: string[] };
+export type Brief = { generatedAt: string; sections: BriefSection[]; coverage: string[] };
 
 const pct = (x: number) => `${x >= 0 ? "+" : "−"}${Math.abs(x * 100).toLocaleString("fr-FR", { maximumFractionDigits: 2, minimumFractionDigits: 2 })} %`;
 const num = (x: number, d = 2) => x.toLocaleString("fr-FR", { maximumFractionDigits: d, minimumFractionDigits: d });
 
-function zScore(q: Quote): number | null {
-  if (!q.spark || q.change_pct == null) return null;
-  const pts = JSON.parse(q.spark) as [number, number][];
+function zScore(qt: Quote): number | null {
+  const pts = qt.spark ?? [];
+  if (!pts.length || qt.change_pct == null) return null;
   const rets: number[] = [];
   for (let i = 1; i < pts.length - 1; i++) rets.push(pts[i][1] / pts[i - 1][1] - 1);
   const sd = F.stdev(rets);
-  return sd ? q.change_pct / sd : null;
+  return sd ? qt.change_pct / sd : null;
 }
 
-const qSource = (q: Quote): BriefSource => ({ label: `${q.name} — Yahoo Finance (différé)`, url: q.source_url ?? undefined, asOf: q.as_of, provider: "yahoo" });
+const qSource = (qt: Quote): BriefSource => ({ label: `${qt.name} — Yahoo Finance, différé`, url: qt.source_url ?? undefined, at: qt.as_of, kind: "market" });
+const mSource = (m: MacroLatest): BriefSource => ({
+  label: `${m.title} — ${m.provider === "fred" ? "FRED" : m.provider === "ecb" ? "BCE" : m.provider}`,
+  url: m.sourceUrl,
+  at: m.date,
+  kind: "official",
+});
 
-export function buildBrief(userId: number): Brief {
-  const d = db();
-  const user = d.prepare("SELECT prev_seen_at FROM users WHERE id = ?").get(userId) as { prev_seen_at: string | null } | undefined;
-  const since = user?.prev_seen_at ?? new Date(Date.now() - 3 * 86400e3).toISOString();
-  const quotes = getQuotes();
-  const macro = getMacro();
+export type StoryRow = {
+  id: string;
+  headline: string;
+  first_seen_at: string | null;
+  latest_at: string | null;
+  categories: string[];
+  companies: { ticker: string; name?: string }[];
+  source_count: number;
+  score: number | null;
+  articles: { title: string; url: string; source: string; kind: string; published_at: string | null; summary: string | null }[];
+};
+
+/**
+ * Same publisher, same minute window, one French and one English edition (e.g. Investing.com / Investing.com France):
+ * keep one story (French edition preferred) and list the other as an additional source.
+ */
+export function mergeTranslations(stories: StoryRow[]): StoryRow[] {
+  const root = (src: string) => src.split(" — ")[0].replace(/\s+(France|FR|Deutschland|España)$/i, "").trim().toLowerCase();
+  const numbers = (t: string) => (t.match(/\d+(?:[.,]\d+)?/g) ?? []).map((n) => n.replace(",", ".")).sort().join("|");
+  const out: StoryRow[] = [];
+  for (const s of stories) {
+    const a = s.articles[0];
+    const twin = a
+      ? out.find((o) => {
+          const b = o.articles[0];
+          if (!b || root(b.source) !== root(a.source) || b.source === a.source) return false;
+          if (!a.published_at || !b.published_at || Math.abs(Date.parse(a.published_at) - Date.parse(b.published_at)) > 5 * 60e3) return false;
+          const sameCos = s.companies.length > 0 && s.companies.map((c) => c.ticker).sort().join() === o.companies.map((c) => c.ticker).sort().join();
+          return sameCos || (numbers(s.headline) !== "" && numbers(s.headline) === numbers(o.headline));
+        })
+      : undefined;
+    if (!twin) {
+      out.push(s);
+      continue;
+    }
+    const fr = /France|FR/.test(a.source) ? s : twin;
+    const other = fr === s ? twin : s;
+    const merged = { ...fr, articles: [...fr.articles, ...other.articles], source_count: fr.source_count };
+    out[out.indexOf(twin)] = merged;
+  }
+  return out;
+}
+
+export async function loadStories(opts: { category?: string; limit?: number; sinceHours?: number } = {}): Promise<StoryRow[]> {
+  const params: unknown[] = [opts.sinceHours ?? 72, opts.limit ?? 40];
+  let filter = "";
+  if (opts.category) {
+    params.push(JSON.stringify([opts.category]));
+    filter = ` and s.categories @> $${params.length}::jsonb`;
+  }
+  return q<StoryRow>(
+    `select s.id, s.headline, s.first_seen_at, s.latest_at, s.categories, s.companies, s.source_count, s.score,
+       coalesce((select jsonb_agg(jsonb_build_object('title', a.title, 'url', a.url, 'source', a.source, 'kind', a.kind, 'published_at', a.published_at, 'summary', a.summary)
+                 order by (a.kind = 'official') desc, a.published_at) from news_articles a where a.story_id = s.id), '[]'::jsonb) articles
+     from news_stories s
+     where coalesce(s.latest_at, s.first_seen_at) > now() - ($1 || ' hours')::interval${filter}
+     order by s.score desc nulls last, s.latest_at desc
+     limit $2`,
+    params,
+  ).then(mergeTranslations);
+}
+
+const storyItem = (s: StoryRow, since: string | null): BriefItem => ({
+  what: s.headline,
+  detail: s.articles.find((a) => a.summary)?.summary ?? undefined,
+  companies: s.companies,
+  categories: s.categories,
+  eventAt: null,
+  publishedAt: s.articles[0]?.published_at ?? s.first_seen_at,
+  sources: s.articles.slice(0, 4).map((a) => ({ label: a.source, url: a.url, at: a.published_at, kind: a.kind === "official" ? "official" : "media" })),
+  isNew: !!since && !!s.first_seen_at && s.first_seen_at > since,
+  storyId: s.id,
+});
+
+export async function buildBrief(opts: { userId?: string | null; since?: string | null } = {}): Promise<Brief> {
+  const since = opts.since ?? null;
+  const [quotes, macro, stories] = await Promise.all([getQuotes(), getMacro(), loadStories({ sinceHours: 48, limit: 80 })]);
   const sections: BriefSection[] = [];
-  const isNew = (at?: string | null) => !!at && at > since;
+  const isNewAt = (at?: string | null) => !!since && !!at && at > since;
 
   // 1. Markets
-  const idx = quotes.filter((q) => q.category === "index" && q.change_pct != null).sort((a, b) => Math.abs(b.change_pct!) - Math.abs(a.change_pct!));
-  const items1: BriefItem[] = idx.slice(0, 6).map((q) => ({
-    text: `${q.name} ${pct(q.change_pct!)} à ${num(q.value!)}`,
-    detail: `Variation vs clôture précédente (${num(q.prev_close!)}). Dernière cotation : ${q.as_of ? new Date(q.as_of).toLocaleString("fr-FR", { timeZone: "Europe/Paris", dateStyle: "short", timeStyle: "short" }) : "?"}.`,
-    tone: q.change_pct! > 0 ? "up" : q.change_pct! < 0 ? "down" : "neutral",
-    sources: [qSource(q)],
-    at: q.as_of,
+  const idx = quotes.filter((x) => x.category === "index" && x.change_pct != null).sort((a, b) => Math.abs(b.change_pct!) - Math.abs(a.change_pct!));
+  const items1: BriefItem[] = idx.slice(0, 5).map((x) => ({
+    what: `${x.name} ${pct(x.change_pct!)} à ${num(x.value!)}`,
+    detail: `Par rapport à la clôture précédente (${num(x.prev_close!)}).`,
+    eventAt: x.as_of,
+    tone: x.change_pct! > 0 ? "up" : x.change_pct! < 0 ? "down" : "neutral",
+    sources: [qSource(x)],
   }));
-  const vix = quotes.find((q) => q.symbol === "^VIX");
-  if (vix?.value != null) items1.push({ text: `VIX à ${num(vix.value)}${vix.change_pct != null ? ` (${pct(vix.change_pct)})` : ""}`, detail: "Volatilité implicite à 30 jours du S&P 500.", tone: "neutral", sources: [qSource(vix)], at: vix.as_of });
   for (const id of ["US10Y", "EA10Y"]) {
     const m = macro.find((x) => x.id === id);
     if (m?.value != null && m.prev != null) {
       const bp = Math.round((m.value - m.prev) * 100);
-      items1.push({ text: `${m.title} : ${num(m.value)} % (${bp >= 0 ? "+" : "−"}${Math.abs(bp)} pb)`, detail: `Observation du ${m.date}, précédente le ${m.prevDate}.`, tone: "neutral", sources: [{ label: m.title, url: m.sourceUrl, asOf: m.date, provider: m.provider }], at: m.date });
+      items1.push({ what: `${m.title} : ${num(m.value)} % (${bp >= 0 ? "+" : "−"}${Math.abs(bp)} pb)`, detail: `Observation du ${m.date}, précédente le ${m.prevDate}.`, eventAt: m.date, tone: "neutral", sources: [mSource(m)] });
     }
   }
-  sections.push({ id: "markets", question: "Que s'est-il passé sur les marchés ?", items: items1, empty: "Aucune donnée de marché synchronisée. Lancez la synchronisation depuis Réglages." });
+  sections.push({ id: "markets", question: "Mouvements significatifs des marchés", items: items1, empty: "Données de marché non disponibles : synchronisation en échec ou pas encore effectuée." });
 
-  // watchlist filings
-  const wl = d
-    .prepare(
-      `SELECT f.*, c.ticker, c.name FROM filings f JOIN watchlist_items w ON w.company_id = f.company_id AND w.user_id = ? JOIN companies c ON c.id = f.company_id
-       WHERE f.filing_date >= date('now', '-10 days') ORDER BY f.filing_date DESC`,
-    )
-    .all(userId) as { accession: string; form: string; filing_date: string; items: string | null; url: string; ticker: string; name: string }[];
-  const results = wl.filter((f) => ["10-K", "10-Q", "20-F", "40-F"].includes(f.form) || (f.form === "8-K" && (f.items ?? "").includes("2.02")) || f.form === "6-K");
-  sections.push({
-    id: "results",
-    question: "Quelles entreprises ont publié des résultats importants ?",
-    items: results.map((f) => ({ text: `${f.ticker} — ${describeFiling(f.form, f.items)}`, detail: `${f.name}, déposé le ${f.filing_date}.`, sources: [{ label: `SEC EDGAR ${f.form} ${f.accession}`, url: f.url, asOf: f.filing_date, provider: "sec" }], at: f.filing_date, isNew: isNew(f.filing_date), href: `/companies/${f.ticker}` })),
-    empty: "Aucune publication de résultats des sociétés de votre watchlist sur 10 jours (source : SEC EDGAR). Les émetteurs non SEC nécessitent l'import de leurs documents.",
-  });
-  const events = wl.filter((f) => f.form === "8-K" && /(1\.01|2\.01|5\.02|8\.01)/.test(f.items ?? ""));
-  sections.push({
-    id: "announcements",
-    question: "Quelles annonces peuvent influencer les valorisations ?",
-    items: events.map((f) => ({ text: `${f.ticker} — ${describeFiling(f.form, f.items)}`, detail: `Items déclarés : ${f.items}. Déposé le ${f.filing_date}.`, tone: "warn", sources: [{ label: `SEC EDGAR 8-K ${f.accession}`, url: f.url, asOf: f.filing_date, provider: "sec" }], at: f.filing_date, isNew: isNew(f.filing_date), href: `/companies/${f.ticker}` })),
-    empty: "Aucun 8-K significatif (accord, acquisition, dirigeants) pour la watchlist sur 10 jours. Flux d'actualités sous licence non connecté.",
-  });
+  // 2. Central banks: policy rates (official series) + central-bank news from official feeds
+  const items2: BriefItem[] = [];
+  for (const id of ["ECBDFR", "EFFR"]) {
+    const m = macro.find((x) => x.id === id);
+    if (m?.value != null) items2.push({ what: `${m.title} : ${num(m.value)} %`, detail: m.prev != null && m.prev !== m.value ? `Précédente observation : ${num(m.prev)} % (${m.prevDate}).` : "Inchangé depuis la précédente observation.", eventAt: m.date, sources: [mSource(m)] });
+  }
+  items2.push(...stories.filter((s) => s.categories.includes("central_banks")).slice(0, 5).map((s) => storyItem(s, since)));
+  sections.push({ id: "central_banks", question: "Annonces des banques centrales", items: items2, empty: "Aucune annonce de banque centrale dans les flux suivis depuis 48 h." });
 
-  // 4. Sectors with unusual moves (|z| >= 2 vs 3-month daily volatility)
+  // 3. Earnings: news + SEC filings (8-K item 2.02, 10-Q, 10-K, 20-F) of tracked companies
+  const filings = await q<{ accession: string; form: string; filing_date: string; items: string | null; url: string; ticker: string; name: string }>(
+    `select f.accession, f.form, f.filing_date, f.items, f.url, c.ticker, c.name from filings f join companies c on c.id = f.company_id
+     where f.filing_date >= current_date - 3 and (f.form in ('10-K','10-Q','20-F','40-F') or (f.form = '8-K' and f.items like '%2.02%'))
+     order by f.filing_date desc limit 12`,
+  );
+  const items3: BriefItem[] = [
+    ...filings.map((f) => ({
+      what: `${f.ticker} — ${describeFiling(f.form, f.items)}`,
+      detail: f.name,
+      companies: [{ ticker: f.ticker, name: f.name }],
+      eventAt: f.filing_date,
+      publishedAt: f.filing_date,
+      sources: [{ label: `SEC EDGAR ${f.form} ${f.accession}`, url: f.url, at: f.filing_date, kind: "filing" as const }],
+      isNew: isNewAt(f.filing_date),
+      href: `/companies/${f.ticker}`,
+    })),
+    ...stories.filter((s) => s.categories.includes("earnings")).slice(0, 6).map((s) => storyItem(s, since)),
+  ];
+  sections.push({ id: "earnings", question: "Publications de résultats", items: items3, empty: "Aucune publication de résultats détectée dans les sources suivies depuis 3 jours." });
+
+  // 4. Companies in the news
+  const withCos = stories.filter((s) => s.companies.length && !s.categories.includes("earnings")).slice(0, 6);
+  sections.push({ id: "companies", question: "Entreprises qui font l'actualité", items: withCos.map((s) => storyItem(s, since)), empty: "Aucune entreprise cotée identifiée avec certitude dans les titres récents." });
+
+  // 5. Sector moves (|z| ≥ 2 vs 3-month daily volatility)
   const sect = quotes
-    .filter((q) => q.category === "sector")
-    .map((q) => ({ q, z: zScore(q) }))
-    .filter((x) => x.z != null)
+    .filter((x) => x.category === "sector")
+    .map((x) => ({ x, z: zScore(x) }))
+    .filter((e) => e.z != null)
     .sort((a, b) => Math.abs(b.z!) - Math.abs(a.z!));
-  const unusual = sect.filter((x) => Math.abs(x.z!) >= 2);
+  const unusual = sect.filter((e) => Math.abs(e.z!) >= 2);
   sections.push({
     id: "sectors",
-    question: "Quels secteurs présentent des mouvements inhabituels ?",
-    items: (unusual.length ? unusual : sect.slice(0, 3)).map(({ q, z }) => ({
-      text: `${q.name} ${pct(q.change_pct!)} — ${Math.abs(z!).toFixed(1)} écart-type${Math.abs(z!) >= 2 ? "s (inhabituel)" : ""}`,
-      detail: "Score calculé : variation du jour / écart-type des variations quotidiennes sur ~3 mois. Proxy : ETF sectoriels US SPDR.",
+    question: "Tendances sectorielles",
+    items: (unusual.length ? unusual : sect.slice(0, 3)).map(({ x, z }) => ({
+      what: `${x.name} ${pct(x.change_pct!)}${Math.abs(z!) >= 2 ? ` — mouvement inhabituel (${Math.abs(z!).toFixed(1)} écarts-types)` : ""}`,
+      detail: `Variation du jour rapportée à la volatilité quotidienne sur ~3 mois (${Math.abs(z!).toFixed(1)} σ). Proxy : ETF sectoriels US.`,
+      eventAt: x.as_of,
       tone: Math.abs(z!) >= 2 ? "warn" : "neutral",
-      sources: [qSource(q)],
-      at: q.as_of,
+      sources: [qSource(x), { label: "Calcul mona. (écart-type des rendements quotidiens)", kind: "calc" as const }],
     })),
     empty: "Données sectorielles indisponibles.",
   });
-  if (!unusual.length && sect.length) sections[sections.length - 1].items.unshift({ text: "Aucun mouvement sectoriel au-delà de 2 écarts-types. Plus fortes variations relatives :", sources: [], tone: "neutral" });
 
-  // 5. Watchlist
-  const alerts = d.prepare("SELECT a.*, c.ticker FROM alert_events a LEFT JOIN companies c ON c.id=a.company_id WHERE a.user_id = ? ORDER BY a.created_at DESC LIMIT 12").all(userId) as { title: string; body: string | null; source_url: string | null; created_at: string; ticker: string | null; kind: string }[];
-  const wlCount = (d.prepare("SELECT COUNT(*) n FROM watchlist_items WHERE user_id=?").get(userId) as { n: number }).n;
-  sections.push({
-    id: "watchlist",
-    question: "Quelles nouvelles concernent ma watchlist ?",
-    items: alerts.map((a) => ({ text: a.title, detail: a.body ?? undefined, sources: a.source_url ? [{ label: a.kind === "filing" ? "SEC EDGAR" : "Calcul MONARCH", url: a.source_url, asOf: a.created_at, provider: a.kind === "filing" ? "sec" : "monarch" }] : [], at: a.created_at, isNew: isNew(a.created_at), href: a.ticker ? `/companies/${a.ticker}` : undefined })),
-    empty: wlCount ? "Rien de nouveau sur vos sociétés suivies." : "Votre watchlist est vide — ajoutez des sociétés depuis leur fiche.",
-  });
+  // 6. Geopolitics with a documented economic angle (as reported by sources)
+  const geo = stories.filter((s) => s.categories.includes("geopolitics") && (s.categories.includes("economy") || s.categories.includes("energy") || s.categories.includes("markets"))).slice(0, 4);
+  sections.push({ id: "geopolitics", question: "Événements géopolitiques à dimension économique", items: geo.map((s) => storyItem(s, since)), empty: "Aucun titre récent associant géopolitique et économie dans les sources suivies." });
 
-  // 6. Economic data
-  const items6: BriefItem[] = macro
-    .filter((m) => ["inflation", "labour"].includes(m.category) || m.id === "ECBDFR" || m.id === "EFFR")
+  // 7. Economic data to watch — official latest releases (the forward calendar needs a licensed provider)
+  const items7: BriefItem[] = macro
+    .filter((m) => m.category === "inflation" || m.category === "labour")
     .filter((m) => m.value != null)
-    .map((m) => {
-      const ageDays = m.date ? (Date.now() - Date.parse(m.date)) / 86400e3 : 999;
-      const stale = m.frequency.startsWith("Mensuelle") ? ageDays > 105 : ageDays > 10;
-      return {
-        text: `${m.title} : ${num(m.value!)} ${m.units === "%" ? "%" : m.units}`,
-        detail: `Dernière observation : ${m.date}${m.prev != null ? ` (précédente ${num(m.prev)})` : ""}.${stale ? " ⚠ Série non mise à jour récemment par la source." : ""}`,
-        tone: stale ? ("warn" as const) : ("neutral" as const),
-        sources: [{ label: m.title, url: m.sourceUrl, asOf: m.date, provider: m.provider }],
-        at: m.retrievedAt,
-        isNew: isNew(m.retrievedAt) && !!m.date && m.date > since.slice(0, 10),
-      };
+    .map((m) => ({
+      what: `${m.title} : ${num(m.value!)} %`,
+      detail: `Dernière observation publiée : ${m.date}.${m.verification === "stale" ? " Série non mise à jour récemment par la source." : ""}`,
+      eventAt: m.date,
+      tone: m.verification === "stale" ? ("warn" as const) : ("neutral" as const),
+      sources: [mSource(m)],
+      isNew: isNewAt(m.retrievedAt) && !!m.date && !!since && m.date > since.slice(0, 10),
+    }));
+  sections.push({ id: "economy", question: "Données économiques récentes", items: items7, empty: "Données macroéconomiques non synchronisées." });
+
+  // Personal: watchlist alerts (logged-in only, RLS)
+  if (opts.userId) {
+    const uid = opts.userId;
+    const alerts = await asUser(uid, (t) =>
+      t.query<{ title: string; body: string | null; source_url: string | null; created_at: string; ticker: string | null; kind: string }>(
+        "select a.title, a.body, a.source_url, a.created_at, c.ticker, a.kind from alert_events a left join companies c on c.id = a.company_id where a.user_id = $1 order by a.created_at desc limit 10",
+        [uid],
+      ),
+    );
+    sections.push({
+      id: "watchlist",
+      question: "Vos sociétés suivies",
+      items: alerts.map((a) => ({
+        what: a.title,
+        detail: a.body ?? undefined,
+        eventAt: a.created_at,
+        sources: a.source_url ? [{ label: a.kind === "filing" ? "SEC EDGAR" : "Calcul mona.", url: a.source_url, kind: a.kind === "filing" ? ("filing" as const) : ("calc" as const) }] : [],
+        isNew: isNewAt(a.created_at),
+        href: a.ticker ? `/companies/${a.ticker}` : undefined,
+      })),
+      empty: "Rien de nouveau sur vos sociétés suivies.",
     });
-  sections.push({ id: "economy", question: "Quels événements économiques dois-je surveiller ?", items: items6, empty: "Données macro non synchronisées." });
+  }
 
-  // 7. Changes deserving a deeper look (statistical anomalies on tracked instruments)
-  const anomalies = quotes
-    .filter((q) => q.category !== "sector")
-    .map((q) => ({ q, z: zScore(q) }))
-    .filter((x) => x.z != null && Math.abs(x.z) >= 2.5)
-    .sort((a, b) => Math.abs(b.z!) - Math.abs(a.z!));
-  const metricAlerts = alerts.filter((a) => a.kind === "metric" || a.kind === "criterion");
-  sections.push({
-    id: "investigate",
-    question: "Quels changements méritent une analyse approfondie ?",
-    items: [
-      ...anomalies.map(({ q, z }) => ({ text: `${q.name} : mouvement de ${Math.abs(z!).toFixed(1)} écarts-types (${pct(q.change_pct!)})`, detail: "Anomalie statistique par rapport à la volatilité récente — à expliquer avant d'interpréter.", tone: "warn" as const, sources: [qSource(q)], at: q.as_of })),
-      ...metricAlerts.map((a) => ({ text: a.title, detail: a.body ?? undefined, tone: "warn" as const, sources: a.source_url ? [{ label: "Calcul MONARCH (données SEC)", url: a.source_url, provider: "monarch" }] : [], at: a.created_at, href: a.ticker ? `/companies/${a.ticker}` : undefined })),
+  return {
+    generatedAt: new Date().toISOString(),
+    sections,
+    coverage: [
+      "Cours : Yahoo Finance (différé, non officiel)",
+      "Taux et inflation : BCE, FRED, BLS, Fed de New York",
+      "Publications : SEC EDGAR",
+      "Actualités : flux RSS d'institutions et de médias (titres et extraits fournis par les sources)",
+      "Calendrier économique prospectif : non connecté (aucune source gratuite autorisée retenue)",
     ],
-    empty: "Aucune anomalie statistique (> 2,5 écarts-types) ni alerte de métrique.",
-  });
-
-  const coverage = [
-    "Cours : Yahoo Finance (différé, non officiel)",
-    "Taux / inflation : FRED, BCE",
-    "Publications : SEC EDGAR",
-    "Actualités et calendrier de résultats : non connectés (fournisseur sous licence requis)",
-  ];
-  return { date: parisDate(), generatedAt: nowIso(), sections, coverage };
+  };
 }
 
-export async function generateBriefsForAllUsers() {
-  const d = db();
-  const users = d.prepare("SELECT id FROM users").all() as { id: number }[];
-  for (const u of users) {
-    const b = buildBrief(u.id);
-    d.prepare("INSERT OR REPLACE INTO briefs (user_id, date, content, generated_at) VALUES (?,?,?,?)").run(u.id, b.date, JSON.stringify(b), b.generatedAt);
-  }
-  return users.length;
+/** Scheduled job: warms the brief and records its size (the brief itself is computed on read from stored data). */
+export async function generateBriefSnapshot(): Promise<number> {
+  const b = await buildBrief();
+  return b.sections.reduce((s, x) => s + x.items.length, 0);
 }

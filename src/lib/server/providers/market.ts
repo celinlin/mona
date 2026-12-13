@@ -1,5 +1,7 @@
 import "server-only";
-import { db, nowIso } from "../db";
+import { q, one, tx, nowIso } from "../db";
+import { crossCheck, outlierScore, validateObservation } from "@/lib/verification";
+import { recordCheck } from "../verify/checks";
 import { httpGet, ProviderError } from "./http";
 import { provider } from "./registry";
 
@@ -53,7 +55,9 @@ export type Quote = {
   latency: string;
   latency_note: string | null;
   source_url: string | null;
-  spark: string | null;
+  spark: [number, number][] | null;
+  verification: string;
+  verification_note: string | null;
 };
 
 type YChart = {
@@ -71,7 +75,7 @@ type YChart = {
 export async function fetchYahoo(symbol: string, range = "3mo") {
   if (!provider("yahoo").enabled()) return null;
   const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=${range}&interval=1d`;
-  const res = await httpGet("yahoo", url, { headers: { "User-Agent": "Mozilla/5.0 (MONARCH personal research)" } });
+  const res = await httpGet("yahoo", url, { headers: { "User-Agent": "Mozilla/5.0 (mona personal research)" } });
   const j = (await res.json()) as YChart;
   const r = j.chart.result?.[0];
   if (!r) throw new ProviderError("yahoo", j.chart.error?.description ?? `Aucune donnée pour ${symbol}`);
@@ -107,52 +111,10 @@ export async function fetchYahoo(symbol: string, range = "3mo") {
   };
 }
 
-const upsert = () =>
-  db().prepare(
-    `INSERT OR REPLACE INTO market_quotes (symbol, provider, name, category, currency, value, prev_close, change, change_pct, as_of, retrieved_at, latency, latency_note, source_url, spark)
-     VALUES (@symbol,@provider,@name,@category,@currency,@value,@prev_close,@change,@change_pct,@as_of,@retrieved_at,@latency,@latency_note,@source_url,@spark)`,
-  );
-
-export async function syncMarketQuotes(): Promise<{ ok: number; errors: string[] }> {
-  const errors: string[] = [];
-  let ok = 0;
-  if (!provider("yahoo").enabled()) return { ok, errors: ["Fournisseur de cours désactivé (MONARCH_DISABLE_YAHOO=1) — configurez un fournisseur sous licence."] };
-  const ins = upsert();
-  const one = async (inst: Instrument) => {
-    try {
-      const q = await fetchYahoo(inst.symbol);
-      if (!q || q.price == null) throw new Error("cours indisponible");
-      const change = q.prev != null ? q.price - q.prev : null;
-      ins.run({
-        symbol: inst.symbol,
-        provider: "yahoo",
-        name: inst.name,
-        category: inst.category,
-        currency: q.currency,
-        value: q.price,
-        prev_close: q.prev,
-        change,
-        change_pct: change != null && q.prev ? change / q.prev : null,
-        as_of: q.asOf,
-        retrieved_at: nowIso(),
-        latency: inst.category === "crypto" ? "delayed" : "delayed",
-        latency_note: inst.category === "crypto" ? "Cotation continue, différée de quelques minutes" : "Différé (≈15–20 min selon la place) ou clôture",
-        source_url: q.url,
-        spark: JSON.stringify(q.spark.slice(-66)),
-      });
-      ok++;
-    } catch (e) {
-      errors.push(`${inst.name} : ${(e as Error).message}`);
-    }
-  };
-  // small concurrent batches (the HTTP layer still paces calls per host)
-  for (let i = 0; i < INSTRUMENTS.length; i += 6) await Promise.all(INSTRUMENTS.slice(i, i + 6).map(one));
-  return { ok, errors };
-}
-
 // ------------------------- Official macro & FX (FRED, ECB) -------------------------
 
 export type MacroDef = {
+  cadence: "daily" | "monthly";
   id: string;
   provider: string; // "fred" | "ecb" | fallback label
   key: string; // FRED series id or ECB flow/key
@@ -165,22 +127,22 @@ export type MacroDef = {
 };
 
 export const MACRO: MacroDef[] = [
-  { id: "US10Y", provider: "fred", key: "DGS10", title: "Treasury US 10 ans", units: "%", frequency: "Quotidienne", category: "rates", sourceUrl: "https://fred.stlouisfed.org/series/DGS10" },
-  { id: "US2Y", provider: "fred", key: "DGS2", title: "Treasury US 2 ans", units: "%", frequency: "Quotidienne", category: "rates", sourceUrl: "https://fred.stlouisfed.org/series/DGS2" },
-  { id: "US3M", provider: "fred", key: "DGS3MO", title: "Treasury US 3 mois", units: "%", frequency: "Quotidienne", category: "rates", sourceUrl: "https://fred.stlouisfed.org/series/DGS3MO" },
-  { id: "EFFR", provider: "fred", key: "DFF", title: "Fed Funds effectif", units: "%", frequency: "Quotidienne", category: "rates", sourceUrl: "https://fred.stlouisfed.org/series/DFF" },
-  { id: "ECBDFR", provider: "ecb", key: "FM/D.U2.EUR.4F.KR.DFR.LEV", title: "BCE — taux de dépôt", units: "%", frequency: "Quotidienne", category: "rates", sourceUrl: "https://data.ecb.europa.eu/data/datasets/FM/FM.D.U2.EUR.4F.KR.DFR.LEV" },
-  { id: "EA10Y", provider: "ecb", key: "YC/B.U2.EUR.4F.G_N_A.SV_C_YM.SR_10Y", title: "Zone euro AAA 10 ans", units: "%", frequency: "Quotidienne", category: "rates", sourceUrl: "https://data.ecb.europa.eu/data/datasets/YC" },
-  { id: "EA2Y", provider: "ecb", key: "YC/B.U2.EUR.4F.G_N_A.SV_C_YM.SR_2Y", title: "Zone euro AAA 2 ans", units: "%", frequency: "Quotidienne", category: "rates", sourceUrl: "https://data.ecb.europa.eu/data/datasets/YC" },
-  { id: "USCPI", provider: "fred", key: "CPIAUCSL", title: "Inflation US (CPI, sur 1 an)", units: "%", frequency: "Mensuelle", category: "inflation", transform: "yoy", sourceUrl: "https://fred.stlouisfed.org/series/CPIAUCSL" },
-  { id: "USCORE", provider: "fred", key: "CPILFESL", title: "Inflation sous-jacente US (sur 1 an)", units: "%", frequency: "Mensuelle", category: "inflation", transform: "yoy", sourceUrl: "https://fred.stlouisfed.org/series/CPILFESL" },
-  { id: "EAHICP", provider: "ecb", key: "ICP/M.U2.N.000000.4.ANR", title: "Inflation zone euro (HICP, sur 1 an)", units: "%", frequency: "Mensuelle", category: "inflation", sourceUrl: "https://data.ecb.europa.eu/data/datasets/ICP" },
-  { id: "USUNRATE", provider: "fred", key: "UNRATE", title: "Chômage US", units: "%", frequency: "Mensuelle", category: "labour", sourceUrl: "https://fred.stlouisfed.org/series/UNRATE" },
-  { id: "EURUSD", provider: "ecb", key: "EXR/D.USD.EUR.SP00.A", title: "EUR/USD", units: "USD pour 1 EUR", frequency: "Quotidienne (≈16h CET)", category: "fx", sourceUrl: "https://data.ecb.europa.eu/data/datasets/EXR" },
-  { id: "EURGBP", provider: "ecb", key: "EXR/D.GBP.EUR.SP00.A", title: "EUR/GBP", units: "GBP pour 1 EUR", frequency: "Quotidienne (≈16h CET)", category: "fx", sourceUrl: "https://data.ecb.europa.eu/data/datasets/EXR" },
-  { id: "EURJPY", provider: "ecb", key: "EXR/D.JPY.EUR.SP00.A", title: "EUR/JPY", units: "JPY pour 1 EUR", frequency: "Quotidienne (≈16h CET)", category: "fx", sourceUrl: "https://data.ecb.europa.eu/data/datasets/EXR" },
-  { id: "EURCHF", provider: "ecb", key: "EXR/D.CHF.EUR.SP00.A", title: "EUR/CHF", units: "CHF pour 1 EUR", frequency: "Quotidienne (≈16h CET)", category: "fx", sourceUrl: "https://data.ecb.europa.eu/data/datasets/EXR" },
-  { id: "EURCNY", provider: "ecb", key: "EXR/D.CNY.EUR.SP00.A", title: "EUR/CNY", units: "CNY pour 1 EUR", frequency: "Quotidienne (≈16h CET)", category: "fx", sourceUrl: "https://data.ecb.europa.eu/data/datasets/EXR" },
+  { id: "US10Y", provider: "fred", key: "DGS10", title: "Treasury US 10 ans", units: "%", cadence: "daily", frequency: "Quotidienne", category: "rates", sourceUrl: "https://fred.stlouisfed.org/series/DGS10" },
+  { id: "US2Y", provider: "fred", key: "DGS2", title: "Treasury US 2 ans", units: "%", cadence: "daily", frequency: "Quotidienne", category: "rates", sourceUrl: "https://fred.stlouisfed.org/series/DGS2" },
+  { id: "US3M", provider: "fred", key: "DGS3MO", title: "Treasury US 3 mois", units: "%", cadence: "daily", frequency: "Quotidienne", category: "rates", sourceUrl: "https://fred.stlouisfed.org/series/DGS3MO" },
+  { id: "EFFR", provider: "fred", key: "DFF", title: "Fed Funds effectif", units: "%", cadence: "daily", frequency: "Quotidienne", category: "rates", sourceUrl: "https://fred.stlouisfed.org/series/DFF" },
+  { id: "ECBDFR", provider: "ecb", key: "FM/D.U2.EUR.4F.KR.DFR.LEV", title: "BCE — taux de dépôt", units: "%", cadence: "daily", frequency: "Quotidienne", category: "rates", sourceUrl: "https://data.ecb.europa.eu/data/datasets/FM/FM.D.U2.EUR.4F.KR.DFR.LEV" },
+  { id: "EA10Y", provider: "ecb", key: "YC/B.U2.EUR.4F.G_N_A.SV_C_YM.SR_10Y", title: "Zone euro AAA 10 ans", units: "%", cadence: "daily", frequency: "Quotidienne", category: "rates", sourceUrl: "https://data.ecb.europa.eu/data/datasets/YC" },
+  { id: "EA2Y", provider: "ecb", key: "YC/B.U2.EUR.4F.G_N_A.SV_C_YM.SR_2Y", title: "Zone euro AAA 2 ans", units: "%", cadence: "daily", frequency: "Quotidienne", category: "rates", sourceUrl: "https://data.ecb.europa.eu/data/datasets/YC" },
+  { id: "USCPI", provider: "fred", key: "CPIAUCSL", title: "Inflation US (CPI, sur 1 an)", units: "%", cadence: "monthly", frequency: "Mensuelle", category: "inflation", transform: "yoy", sourceUrl: "https://fred.stlouisfed.org/series/CPIAUCSL" },
+  { id: "USCORE", provider: "fred", key: "CPILFESL", title: "Inflation sous-jacente US (sur 1 an)", units: "%", cadence: "monthly", frequency: "Mensuelle", category: "inflation", transform: "yoy", sourceUrl: "https://fred.stlouisfed.org/series/CPILFESL" },
+  { id: "EAHICP", provider: "ecb", key: "ICP/M.U2.N.000000.4.ANR", title: "Inflation zone euro (HICP, sur 1 an)", units: "%", cadence: "monthly", frequency: "Mensuelle", category: "inflation", sourceUrl: "https://data.ecb.europa.eu/data/datasets/ICP" },
+  { id: "USUNRATE", provider: "fred", key: "UNRATE", title: "Chômage US", units: "%", cadence: "monthly", frequency: "Mensuelle", category: "labour", sourceUrl: "https://fred.stlouisfed.org/series/UNRATE" },
+  { id: "EURUSD", provider: "ecb", key: "EXR/D.USD.EUR.SP00.A", title: "EUR/USD", units: "USD pour 1 EUR", cadence: "daily", frequency: "Quotidienne (≈16h CET)", category: "fx", sourceUrl: "https://data.ecb.europa.eu/data/datasets/EXR" },
+  { id: "EURGBP", provider: "ecb", key: "EXR/D.GBP.EUR.SP00.A", title: "EUR/GBP", units: "GBP pour 1 EUR", cadence: "daily", frequency: "Quotidienne (≈16h CET)", category: "fx", sourceUrl: "https://data.ecb.europa.eu/data/datasets/EXR" },
+  { id: "EURJPY", provider: "ecb", key: "EXR/D.JPY.EUR.SP00.A", title: "EUR/JPY", units: "JPY pour 1 EUR", cadence: "daily", frequency: "Quotidienne (≈16h CET)", category: "fx", sourceUrl: "https://data.ecb.europa.eu/data/datasets/EXR" },
+  { id: "EURCHF", provider: "ecb", key: "EXR/D.CHF.EUR.SP00.A", title: "EUR/CHF", units: "CHF pour 1 EUR", cadence: "daily", frequency: "Quotidienne (≈16h CET)", category: "fx", sourceUrl: "https://data.ecb.europa.eu/data/datasets/EXR" },
+  { id: "EURCNY", provider: "ecb", key: "EXR/D.CNY.EUR.SP00.A", title: "EUR/CNY", units: "CNY pour 1 EUR", cadence: "daily", frequency: "Quotidienne (≈16h CET)", category: "fx", sourceUrl: "https://data.ecb.europa.eu/data/datasets/EXR" },
 ];
 
 function since(years: number) {
@@ -204,7 +166,7 @@ const FALLBACK: Record<string, { label: string; url: string; fetch: (from: strin
 };
 
 async function fetchBls(series: string): Promise<[string, number][]> {
-  const res = await httpGet("bls", `https://api.bls.gov/publicAPI/v1/timeseries/data/${series}`, { headers: { "User-Agent": "MONARCH personal research" } });
+  const res = await httpGet("bls", `https://api.bls.gov/publicAPI/v1/timeseries/data/${series}`, { headers: { "User-Agent": "mona personal research" } });
   const j = (await res.json()) as { status: string; Results?: { series: { data: { year: string; period: string; value: string }[] }[] } };
   if (j.status !== "REQUEST_SUCCEEDED" || !j.Results) throw new Error("BLS indisponible (quota quotidien ?)");
   return j.Results.series[0].data
@@ -227,7 +189,7 @@ async function fetchYahooYield(symbol: string): Promise<[string, number][]> {
 }
 
 async function fetchFred(id: string, from: string): Promise<[string, number][]> {
-  const res = await httpGet("fred", `https://fred.stlouisfed.org/graph/fredgraph.csv?id=${id}&cosd=${from}`, { headers: { "User-Agent": "Mozilla/5.0 (MONARCH personal research)" }, timeoutMs: 8000, retries: 0 });
+  const res = await httpGet("fred", `https://fred.stlouisfed.org/graph/fredgraph.csv?id=${id}&cosd=${from}`, { headers: { "User-Agent": "Mozilla/5.0 (mona personal research)" }, timeoutMs: 8000, retries: 0 });
   const text = await res.text();
   return text
     .split("\n")
@@ -240,7 +202,7 @@ async function fetchFred(id: string, from: string): Promise<[string, number][]> 
 
 async function fetchEcb(key: string, from: string): Promise<[string, number][]> {
   const [flow, k] = key.split("/");
-  const res = await httpGet("ecb", `https://data-api.ecb.europa.eu/service/data/${flow}/${k}?startPeriod=${from.slice(0, 7)}&format=csvdata`, { headers: { "User-Agent": "MONARCH personal research" } });
+  const res = await httpGet("ecb", `https://data-api.ecb.europa.eu/service/data/${flow}/${k}?startPeriod=${from.slice(0, 7)}&format=csvdata`, { headers: { "User-Agent": "mona personal research" } });
   const lines = (await res.text()).trim().split("\n");
   const head = lines[0].split(",");
   const iT = head.indexOf("TIME_PERIOD");
@@ -265,78 +227,210 @@ export function yoyFromIndex(obs: [string, number][]): [string, number][] {
   return out;
 }
 
-export async function syncMacro(): Promise<{ ok: number; errors: string[] }> {
-  const d = db();
+
+export async function syncMarketQuotes(): Promise<{ ok: number; errors: string[]; rejected: number }> {
   const errors: string[] = [];
   let ok = 0;
-  const upSeries = d.prepare(
-    `INSERT INTO macro_series (series_id, provider, title, units, frequency, category, source_url, transform, retrieved_at) VALUES (?,?,?,?,?,?,?,?,?)
-     ON CONFLICT(series_id) DO UPDATE SET retrieved_at=excluded.retrieved_at, title=excluded.title, units=excluded.units, provider=excluded.provider, source_url=excluded.source_url`,
-  );
-  const upObs = d.prepare("INSERT OR REPLACE INTO macro_observations (series_id, date, value) VALUES (?,?,?)");
-  await Promise.all(MACRO.map(async (m) => {
+  let rejected = 0;
+  if (!provider("yahoo").enabled()) return { ok, rejected, errors: ["Fournisseur de cours désactivé (MONA_DISABLE_YAHOO=1) — configurez un fournisseur sous licence."] };
+  const one_ = async (inst: Instrument) => {
     try {
-      const from = since(m.transform === "yoy" ? 4 : m.category === "fx" ? 2 : 3);
-      let provider: string = m.provider;
-      let sourceUrl = m.sourceUrl;
-      let obs: [string, number][];
-      if (m.provider === "fred") {
-        try {
-          obs = await fetchFred(m.key, from);
-        } catch (e) {
-          const fb = FALLBACK[m.key];
-          if (!fb) throw e;
-          obs = await fb.fetch(from);
-          provider = fb.label;
-          sourceUrl = fb.url;
-        }
-      } else obs = await fetchEcb(m.key, from);
-      if (m.transform === "yoy") obs = yoyFromIndex(obs);
-      if (!obs.length) throw new Error("aucune observation");
-      d.transaction(() => {
-        upSeries.run(m.id, provider, m.title, m.units, m.frequency, m.category, sourceUrl, m.transform ?? null, nowIso());
-        for (const [date, v] of obs) upObs.run(m.id, date, v);
-      })();
+      const qt = await fetchYahoo(inst.symbol);
+      if (!qt || qt.price == null) throw new Error("cours indisponible");
+      const issues = validateObservation({ value: qt.price, observedAt: qt.asOf, retrievedAt: nowIso(), currency: qt.currency });
+      if (issues.some((i) => i.severity === "fail")) {
+        rejected++;
+        await recordCheck("market", inst.symbol, issues[0].check, "fail", `Cotation rejetée : ${issues.map((i) => i.message).join(" ; ")}`);
+        return; // the last valid value stays in place with its real date
+      }
+      const hist = qt.spark.map((p) => p[1]).slice(0, -1);
+      const out = outlierScore(hist, qt.price);
+      const verification = "secondary";
+      let note: string | null = "Source unique non officielle (Yahoo Finance, différé)";
+      if (out.isOutlier) {
+        note = `Variation atypique (score robuste ${out.z?.toFixed(1)}) — à examiner, non supprimée`;
+        await recordCheck("market", inst.symbol, "outlier", "warn", note, { z: out.z, price: qt.price });
+      }
+      const change = qt.prev != null ? qt.price - qt.prev : null;
+      await q(
+        `insert into market_quotes (symbol, provider, name, category, currency, value, prev_close, change, change_pct, as_of, retrieved_at, latency, latency_note, source_url, spark, verification, verification_note)
+         values ($1,'yahoo',$2,$3,$4,$5,$6,$7,$8,$9,now(),'delayed',$10,$11,$12::jsonb,$13,$14)
+         on conflict (symbol) do update set value = excluded.value, prev_close = excluded.prev_close, change = excluded.change, change_pct = excluded.change_pct,
+           as_of = excluded.as_of, retrieved_at = excluded.retrieved_at, latency_note = excluded.latency_note, source_url = excluded.source_url, spark = excluded.spark,
+           currency = excluded.currency, verification = excluded.verification, verification_note = excluded.verification_note`,
+        [
+          inst.symbol,
+          inst.name,
+          inst.category,
+          qt.currency,
+          qt.price,
+          qt.prev,
+          change,
+          change != null && qt.prev ? change / qt.prev : null,
+          qt.asOf,
+          inst.category === "crypto" ? "Cotation continue, différée de quelques minutes" : "Différé (≈15–20 min selon la place) ou clôture",
+          qt.url,
+          JSON.stringify(qt.spark.slice(-66)),
+          verification,
+          note,
+        ],
+      );
       ok++;
     } catch (e) {
-      errors.push(`${m.title} : ${(e as Error).message}`);
+      errors.push(`${inst.name} : ${(e as Error).message}`);
     }
-  }));
-  return { ok, errors };
+  };
+  for (let i = 0; i < INSTRUMENTS.length; i += 6) await Promise.all(INSTRUMENTS.slice(i, i + 6).map(one_));
+  return { ok, errors, rejected };
 }
 
-export function getQuotes(): Quote[] {
-  return db().prepare("SELECT * FROM market_quotes").all() as Quote[];
+export async function syncMacro(): Promise<{ ok: number; errors: string[]; rejected: number }> {
+  const errors: string[] = [];
+  let ok = 0;
+  let rejected = 0;
+  await Promise.all(
+    MACRO.map(async (m) => {
+      try {
+        const from = since(m.transform === "yoy" ? 4 : m.category === "fx" ? 2 : 3);
+        let providerName: string = m.provider;
+        let sourceUrl = m.sourceUrl;
+        let verification = "primary";
+        let note: string | null = null;
+        let obs: [string, number][];
+        if (m.provider === "fred") {
+          try {
+            obs = await fetchFred(m.key, from);
+          } catch (e) {
+            const fb = FALLBACK[m.key];
+            if (!fb) throw e;
+            obs = await fb.fetch(from);
+            providerName = fb.label;
+            sourceUrl = fb.url;
+            if (fb.label.includes("non officiel")) {
+              verification = "secondary";
+              note = "FRED inaccessible : relais non officiel";
+            } else note = "FRED inaccessible : source officielle de relais";
+          }
+        } else obs = await fetchEcb(m.key, from);
+        if (m.transform === "yoy") obs = yoyFromIndex(obs);
+        const valid = obs.filter(([d, v]) => /^\d{4}-\d\d-\d\d$/.test(d) && Number.isFinite(v) && Date.parse(d) <= Date.now() + 36 * 3600e3);
+        rejected += obs.length - valid.length;
+        if (!valid.length) throw new Error("aucune observation valide");
+        await tx(async (t) => {
+          await t.query(
+            `insert into macro_series (series_id, provider, title, units, frequency, category, source_url, transform, retrieved_at, verification, verification_note)
+             values ($1,$2,$3,$4,$5,$6,$7,$8, now(), $9, $10)
+             on conflict (series_id) do update set provider = excluded.provider, source_url = excluded.source_url, retrieved_at = now(),
+               title = excluded.title, units = excluded.units, verification = excluded.verification, verification_note = excluded.verification_note`,
+            [m.id, providerName, m.title, m.units, m.frequency, m.category, sourceUrl, m.transform ?? null, verification, note],
+          );
+          const recent = valid.slice(-800);
+          const per = 1000;
+          for (let i = 0; i < recent.length; i += per) {
+            const chunk = recent.slice(i, i + per);
+            const vals = chunk.map((_, k) => `($1, $${2 * k + 2}, $${2 * k + 3})`).join(",");
+            await t.query(`insert into macro_observations (series_id, date, value) values ${vals} on conflict (series_id, date) do update set value = excluded.value`, [m.id, ...chunk.flat()]);
+          }
+        });
+        ok++;
+      } catch (e) {
+        errors.push(`${m.title} : ${(e as Error).message}`);
+      }
+    }),
+  );
+  await crossChecks();
+  return { ok, errors, rejected };
 }
 
-export type MacroLatest = MacroDef & { value: number | null; date: string | null; prev: number | null; prevDate: string | null; retrievedAt: string | null; history: [string, number][] };
+/**
+ * Cross-source verification where two independent sources exist for the same quantity.
+ * Divergences are recorded and shown, never silently resolved.
+ */
+export async function crossChecks() {
+  const pairs: { series: string; symbol: string; tolerance?: number; absTolerance?: number; note: string }[] = [
+    { series: "EURUSD", symbol: "EURUSD=X", tolerance: 0.006, note: "taux de référence BCE (≈16h CET) vs cotation de marché à la même date" },
+    { series: "US10Y", symbol: "^TNX", absTolerance: 0.06, note: "rendement Trésor US (FRED) vs indice CBOE ^TNX" },
+  ];
+  for (const p of pairs) {
+    try {
+      const qt = await fetchYahoo(p.symbol, "1mo");
+      if (!qt || !qt.spark.length) continue;
+      const days = new Map(qt.spark.map(([t, v]) => [new Date(t).toISOString().slice(0, 10), v]));
+      const obs = await q<{ date: string; value: number }>("select date, value from macro_observations where series_id = $1 order by date desc limit 10", [p.series]);
+      const match = obs.find((o) => days.has(o.date));
+      const series = await one<{ provider: string }>("select provider from macro_series where series_id = $1", [p.series]);
+      if (!match || !series) continue;
+      const r = crossCheck(
+        { value: match.value, source: series.provider === "fred" ? "FRED" : series.provider === "ecb" ? "BCE" : series.provider, at: match.date },
+        { value: days.get(match.date)!, source: `Yahoo ${p.symbol}`, at: match.date },
+        { tolerance: p.tolerance, absTolerance: p.absTolerance, methodNote: p.note },
+      );
+      // a relay source cannot cross-check itself
+      if (series.provider.includes(p.symbol)) continue;
+      await q("update macro_series set verification = $1, verification_note = $2 where series_id = $3 and verification in ('primary','cross_checked','conflicting')", [
+        r.status,
+        r.message,
+        p.series,
+      ]);
+      await recordCheck("macro", p.series, "cross_source", r.status === "cross_checked" ? "pass" : "warn", r.message, { diff: r.diff });
+    } catch {
+      /* a failed cross-check leaves the primary status unchanged */
+    }
+  }
+}
 
+export async function getQuotes(): Promise<Quote[]> {
+  return q<Quote>("select * from market_quotes");
+}
 
-export function getMacro(): MacroLatest[] {
-  const d = db();
+export type MacroLatest = MacroDef & {
+  value: number | null;
+  date: string | null;
+  prev: number | null;
+  prevDate: string | null;
+  retrievedAt: string | null;
+  history: [string, number][];
+  verification: string;
+  verificationNote: string | null;
+};
+
+export async function getMacro(): Promise<MacroLatest[]> {
+  const series = await q<{ series_id: string; retrieved_at: string; provider: string; source_url: string; verification: string; verification_note: string | null }>(
+    "select series_id, retrieved_at, provider, source_url, verification, verification_note from macro_series",
+  );
+  const obs = await q<{ series_id: string; date: string; value: number }>(
+    `select series_id, date, value from (select series_id, date, value, row_number() over (partition by series_id order by date desc) rn from macro_observations) x
+     where rn <= 400 order by series_id, date`,
+  );
+  const bySeries = new Map<string, [string, number][]>();
+  for (const o of obs) (bySeries.get(o.series_id) ?? bySeries.set(o.series_id, []).get(o.series_id)!).push([o.date, o.value]);
   return MACRO.map((m) => {
-    const rows = d.prepare("SELECT date, value FROM macro_observations WHERE series_id = ? ORDER BY date DESC LIMIT 400").all(m.id) as { date: string; value: number }[];
-    const s = d.prepare("SELECT retrieved_at, provider, source_url FROM macro_series WHERE series_id = ?").get(m.id) as { retrieved_at: string; provider: string; source_url: string } | undefined;
+    const s = series.find((x) => x.series_id === m.id);
+    const h = bySeries.get(m.id) ?? [];
+    const last = h[h.length - 1];
+    const prev = h[h.length - 2];
     return {
       ...m,
       provider: s?.provider ?? m.provider,
       sourceUrl: s?.source_url ?? m.sourceUrl,
-      value: rows[0]?.value ?? null,
-      date: rows[0]?.date ?? null,
-      prev: rows[1]?.value ?? null,
-      prevDate: rows[1]?.date ?? null,
+      value: last?.[1] ?? null,
+      date: last?.[0] ?? null,
+      prev: prev?.[1] ?? null,
+      prevDate: prev?.[0] ?? null,
       retrievedAt: s?.retrieved_at ?? null,
-      history: rows.reverse().map((r) => [r.date, r.value] as [string, number]),
+      history: h,
+      verification: s ? s.verification : "unavailable",
+      verificationNote: s?.verification_note ?? null,
     };
   });
 }
 
 /** ECB reference rate (currency units per 1 EUR) on or before a date — used for explicit FX conversions. */
-export function ecbRate(currency: string, onOrBefore?: string): { rate: number; date: string } | null {
+export async function ecbRate(currency: string, onOrBefore?: string): Promise<{ rate: number; date: string } | null> {
   if (currency === "EUR") return { rate: 1, date: onOrBefore ?? "" };
-  const id = `EUR${currency}`;
-  const row = db()
-    .prepare("SELECT date, value FROM macro_observations WHERE series_id = ? AND date <= ? ORDER BY date DESC LIMIT 1")
-    .get(id, onOrBefore ?? "9999-12-31") as { date: string; value: number } | undefined;
+  const row = await one<{ date: string; value: number }>(
+    "select date, value from macro_observations where series_id = $1 and date <= $2 order by date desc limit 1",
+    [`EUR${currency}`, onOrBefore ?? "9999-12-31"],
+  );
   return row ? { rate: row.value, date: row.date } : null;
 }

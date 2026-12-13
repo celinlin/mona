@@ -1,12 +1,12 @@
 import "server-only";
 import crypto from "node:crypto";
-import fs from "node:fs";
-import { db, dataDir, nowIso } from "@/lib/server/db";
+import { asUser, q, one, placeholders, type Q } from "@/lib/server/db";
+import { deleteObject, getObject, putObject } from "@/lib/server/storage";
 import { analyzeDocument, diffDocuments } from "./analyze";
 import { chunkPages } from "./chunk";
 import { DocumentParseError, extensionOf, parseDocument, validateUpload } from "./parse";
 import { flagSuspiciousInstructions } from "./safety";
-import { buildFtsQuery } from "./search";
+import { buildTsQuery, normalizeForSearch } from "./search";
 import type {
   DocDiff,
   DocumentFilters,
@@ -31,7 +31,7 @@ import type {
 
 interface DbDocument {
   id: number;
-  user_id: number;
+  user_id: string;
   filename: string;
   mime: string;
   ext: string;
@@ -55,19 +55,21 @@ interface DbDocument {
   page_count: number | null;
   text_chars: number | null;
   folder: string;
-  tags: string;
-  summary: string | null;
-  metrics: string | null;
-  risks: string | null;
-  warnings: string;
+  tags: unknown;
+  summary: unknown;
+  metrics: unknown;
+  risks: unknown;
+  warnings: unknown;
   duplicate_of: number | null;
   previous_version_id: number | null;
   created_at: string;
   processed_at: string | null;
 }
 
-function json<T>(s: string | null | undefined, fallback: T): T {
-  if (!s) return fallback;
+/** jsonb columns arrive parsed; legacy text values are parsed defensively. */
+function json<T>(s: unknown, fallback: T): T {
+  if (s === null || s === undefined || s === "") return fallback;
+  if (typeof s !== "string") return s as T;
   try {
     return JSON.parse(s) as T;
   } catch {
@@ -134,37 +136,33 @@ export interface CreateDocumentInput {
   buffer: Buffer;
   sourceUrl?: string;
   folder?: string;
+  companyId?: number | null;
 }
 
 /**
- * Store an uploaded file and queue it for processing.
+ * Store an uploaded file in the private storage and queue it for processing.
  * Validates size + magic bytes first (throws DocumentParseError with a French message).
  * Same user + same SHA-256 → returns the existing document (`duplicateOf`), nothing is reprocessed.
  */
-export function createDocument(userId: number, input: CreateDocumentInput): { id: number; duplicateOf?: number } {
+export async function createDocument(userId: string, input: CreateDocumentInput): Promise<{ id: number; duplicateOf?: number }> {
   const kind = validateUpload(input.buffer, input.filename, input.mime);
   const sha = crypto.createHash("sha256").update(input.buffer).digest("hex");
-  const d = db();
-  const existing = d.prepare("SELECT id FROM documents WHERE user_id = ? AND sha256 = ? ORDER BY id LIMIT 1").get(userId, sha) as
-    | { id: number }
-    | undefined;
-  if (existing) return { id: existing.id, duplicateOf: existing.id };
-
-  const ext = extensionOf(input.filename) || kind;
-  const storagePath = dataDir("documents", String(userId), `${sha}.${ext}`);
-  if (!fs.existsSync(storagePath)) fs.writeFileSync(storagePath, input.buffer);
+  const existing = await asUser(userId, (t) => t.query<{ id: number }>("select id from documents where user_id = $1 and sha256 = $2 order by id limit 1", [userId, sha]));
+  if (existing[0]) return { id: existing[0].id, duplicateOf: existing[0].id };
+  const ext = (extensionOf(input.filename) || kind).replace(/[^a-z0-9]/gi, "").slice(0, 8) || "bin";
+  const key = await putObject(userId, `${sha}.${ext}`, input.buffer, input.mime || "application/octet-stream");
   const filename = sanitizeFilename(input.filename);
-  const info = d
-    .prepare(
-      `INSERT INTO documents (user_id, filename, mime, ext, size, sha256, storage_path, source_url, status, stage, folder, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'queued', NULL, ?, ?)`,
-    )
-    .run(userId, filename, input.mime || "application/octet-stream", ext, input.buffer.length, sha, storagePath, input.sourceUrl ?? null, input.folder?.trim() || "Bibliothèque", nowIso());
-  return { id: Number(info.lastInsertRowid) };
+  const rows = await asUser(userId, (t) =>
+    t.query<{ id: number }>(
+      `insert into documents (user_id, filename, mime, ext, size, sha256, storage_path, source_url, status, folder, company_id)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,'queued',$9,$10) returning id`,
+      [userId, filename, input.mime || "application/octet-stream", ext, input.buffer.length, sha, key, input.sourceUrl ?? null, input.folder?.trim() || "Bibliothèque", input.companyId ?? null],
+    ),
+  );
+  return { id: rows[0].id };
 }
 
 function sanitizeFilename(name: string): string {
-  // keep the user's name for display; drop path components and control chars
   const base = name.split(/[\\/]/).pop()!.replace(/[\u0000-\u001f\u007f]/g, "").trim();
   return base.slice(0, 255) || "document";
 }
@@ -175,13 +173,12 @@ function sanitizeFilename(name: string): string {
 
 let companyCache: { at: number; list: IssuerCandidate[] } | null = null;
 
-/** Known issuers: tracked companies + SEC ticker directory (cached 10 min). */
-function issuerCandidates(): IssuerCandidate[] {
+/** Known issuers: tracked companies + SEC ticker directory (public data, cached 10 min). */
+async function issuerCandidates(): Promise<IssuerCandidate[]> {
   if (companyCache && Date.now() - companyCache.at < 10 * 60_000) return companyCache.list;
-  const d = db();
-  const companies = d.prepare("SELECT id, cik, ticker, name FROM companies").all() as { id: number; cik: string; ticker: string; name: string }[];
+  const companies = await q<{ id: number; cik: string; ticker: string; name: string }>("select id, cik, ticker, name from companies");
   const byCik = new Map(companies.map((c) => [c.cik, c.id]));
-  const dir = d.prepare("SELECT ticker, cik, name FROM ticker_directory").all() as { ticker: string; cik: string; name: string }[];
+  const dir = await q<{ ticker: string; cik: string; name: string }>("select ticker, cik, name from ticker_directory");
   const list: IssuerCandidate[] = [
     ...companies.map((c) => ({ name: c.name, ticker: c.ticker, cik: c.cik, companyId: c.id })),
     ...dir.map((t) => ({ name: t.name, ticker: t.ticker, cik: t.cik, companyId: byCik.get(t.cik) })),
@@ -190,139 +187,138 @@ function issuerCandidates(): IssuerCandidate[] {
   return list;
 }
 
-/** Remove FTS entries, chunks, pages and tables of a document (FTS external content needs explicit deletes). */
-function clearDerived(documentId: number) {
-  const d = db();
-  const chunks = d.prepare("SELECT id, text FROM document_chunks WHERE document_id = ?").all(documentId) as { id: number; text: string }[];
-  const del = d.prepare("INSERT INTO chunks_fts(chunks_fts, rowid, text) VALUES ('delete', ?, ?)");
-  for (const c of chunks) del.run(c.id, c.text);
-  d.prepare("DELETE FROM document_chunks WHERE document_id = ?").run(documentId);
-  d.prepare("DELETE FROM document_pages WHERE document_id = ?").run(documentId);
-  d.prepare("DELETE FROM document_tables WHERE document_id = ?").run(documentId);
+async function clearDerived(t: Q, documentId: number) {
+  await t.query("delete from document_chunks where document_id = $1", [documentId]);
+  await t.query("delete from document_pages where document_id = $1", [documentId]);
+  await t.query("delete from document_tables where document_id = $1", [documentId]);
 }
 
-function setStage(id: number, stage: DocumentStage) {
-  db().prepare("UPDATE documents SET status = 'processing', stage = ?, error = NULL WHERE id = ?").run(stage, id);
+async function setStage(userId: string, id: number, stage: DocumentStage) {
+  await asUser(userId, (t) => t.query("update documents set status = 'processing', stage = $1, error = null where id = $2", [stage, id]));
 }
 
 // Private-use chars are reserved for our internal markers (snippets): strip them from document text.
-const cleanText = (s: string) => s.replace(/[\uE000-\uF8FF]/g, "");
+const cleanText = (s: string) => s.replace(/[-]/g, "");
+
+async function insertMany(t: Q, table: string, cols: string[], rows: unknown[][]) {
+  const per = Math.max(1, Math.floor(30000 / cols.length));
+  for (let i = 0; i < rows.length; i += per) {
+    const chunk = rows.slice(i, i + per);
+    const values = chunk.map((_, r) => `(${placeholders(cols.length, r * cols.length + 1)})`).join(",");
+    await t.query(`insert into ${table} (${cols.join(",")}) values ${values}`, chunk.flat());
+  }
+}
 
 /**
- * Parse → classify → extract → index one document. Idempotent: previous
- * pages/tables/chunks/FTS rows are replaced. Never throws for document errors
- * (the row gets status 'error' with a French message).
+ * Parse → classify → extract → index one document. Idempotent: previous pages/tables/chunks are replaced.
+ * Runs with the OWNER's identity (asUser), so even the background worker goes through RLS for writes.
+ * Never throws for document errors (the row gets status 'error' with a French message).
  */
 export async function processDocument(id: number): Promise<DocumentStatus> {
-  const d = db();
-  const row = d.prepare("SELECT * FROM documents WHERE id = ?").get(id) as DbDocument | undefined;
-  if (!row) throw new Error(`Document ${id} introuvable`);
+  const owner = await one<{ user_id: string }>("select user_id from documents where id = $1", [id]);
+  if (!owner) throw new Error(`Document ${id} introuvable`);
+  const userId = owner.user_id;
+  const [row] = await asUser(userId, (t) => t.query<DbDocument>("select * from documents where id = $1", [id]));
   try {
-    setStage(id, "parsing");
-    if (!fs.existsSync(row.storage_path)) throw new DocumentParseError("Fichier source introuvable sur le disque.", "corrupt");
-    const buffer = fs.readFileSync(row.storage_path);
+    await setStage(userId, id, "parsing");
+    const buffer = await getObject(row.storage_path);
+    if (!buffer) throw new DocumentParseError("Fichier source introuvable dans le stockage privé.", "corrupt");
     const parsed = await parseDocument({ buffer, filename: row.filename, mime: row.mime });
     const pages = parsed.pages.map((p) => ({ ...p, text: cleanText(p.text) }));
     const tables: ParsedTable[] = parsed.tables.map((t) => ({ ...t, rows: t.rows.map((r) => r.map(cleanText)) }));
 
-    setStage(id, "classifying");
+    await setStage(userId, id, "classifying");
     const ext = row.ext.toLowerCase();
     const analysis = analyzeDocument({
       pages,
       tables,
       filename: row.filename,
-      companies: issuerCandidates(),
+      companies: await issuerCandidates(),
       tableHint: ext === "xlsx" || ext === "xlsm" ? "en" : undefined,
     });
 
     // A company assigned explicitly (SEC filing import, user choice) wins over text-based detection.
-    const preset = row.company_id ? (d.prepare("SELECT name FROM companies WHERE id = ?").get(row.company_id) as { name: string } | undefined) : undefined;
+    const preset = row.company_id ? await one<{ name: string }>("select name from companies where id = $1", [row.company_id]) : undefined;
     if (preset) {
       const detected = analysis.issuer?.issuer;
       analysis.issuer = { ...(analysis.issuer ?? {}), issuer: preset.name, companyId: row.company_id ?? undefined, confidence: 1 };
       if (analysis.summary.detection) analysis.summary.detection.issuer = analysis.issuer;
       if (detected && detected !== preset.name) analysis.summary.overview = analysis.summary.overview.split(detected).join(preset.name);
     }
-    setStage(id, "extracting");
+    await setStage(userId, id, "extracting");
     const warnings = [...parsed.warnings];
     const suspicious = flagSuspiciousInstructions(pages);
     if (suspicious.length) {
       const pagesList = [...new Set(suspicious.map((s) => s.page))].slice(0, 15).join(", ");
-      warnings.push(
-        `Passage(s) ressemblant à des instructions adressées à une IA (p. ${pagesList}) : contenu traité comme simple donnée, jamais exécuté.`,
-      );
+      warnings.push(`Passage(s) ressemblant à des instructions adressées à une IA (p. ${pagesList}) : contenu traité comme simple donnée, jamais exécuté.`);
     }
     if (analysis.units.conflicting) warnings.push("Plusieurs échelles ou devises sont déclarées dans le document : vérifier les unités des chiffres extraits.");
     const uncertain = analysis.keyFigures.filter((k) => k.uncertain).length;
     if (uncertain) warnings.push(`${uncertain} chiffre(s) clé(s) marqué(s) incertain(s) : vérifier la source citée.`);
     if (analysis.issuer && analysis.issuer.confidence < 0.5) warnings.push(`Émetteur identifié avec une confiance faible (${analysis.issuer.issuer}).`);
+    const emptyPages = pages.filter((p) => p.text.trim().length < 20).map((p) => p.page);
+    if (emptyPages.length && !parsed.needsOcr && emptyPages.length < pages.length)
+      warnings.push(`${emptyPages.length} page(s) sans texte exploitable (non traitées) : ${emptyPages.slice(0, 20).join(", ")}${emptyPages.length > 20 ? "…" : ""}.`);
 
-    setStage(id, "indexing");
+    await setStage(userId, id, "indexing");
     const chunks = chunkPages(pages);
     const status: DocumentStatus = parsed.needsOcr ? "needs_ocr" : "ready";
     const companyId = preset ? row.company_id : analysis.issuer?.companyId ?? null;
     const fiscalYear = analysis.period.fiscalYear ?? null;
     const docType = analysis.classification.docType;
 
-    d.transaction(() => {
-      clearDerived(id);
-      const insPage = d.prepare("INSERT INTO document_pages (document_id, page, label, text) VALUES (?, ?, ?, ?)");
-      for (const p of pages) insPage.run(id, p.page, p.label, p.text);
-      const insTable = d.prepare("INSERT INTO document_tables (document_id, page, name, rows) VALUES (?, ?, ?, ?)");
-      for (const t of tables) insTable.run(id, t.page, t.name ?? null, JSON.stringify(t.rows));
-      const insChunk = d.prepare(
-        "INSERT INTO document_chunks (document_id, user_id, page, ord, char_start, char_end, text) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    await asUser(userId, async (t) => {
+      await clearDerived(t, id);
+      await insertMany(t, "document_pages", ["document_id", "user_id", "page", "label", "text"], pages.map((p) => [id, userId, p.page, p.label, p.text]));
+      await insertMany(t, "document_tables", ["document_id", "user_id", "page", "name", "rows"], tables.map((tb) => [id, userId, tb.page, tb.name ?? null, JSON.stringify(tb.rows)]));
+      await insertMany(
+        t,
+        "document_chunks",
+        ["document_id", "user_id", "page", "ord", "char_start", "char_end", "text", "search_text"],
+        chunks.map((c) => [id, userId, c.page, c.ord, c.start, c.end, c.text, normalizeForSearch(c.text)]),
       );
-      const insFts = d.prepare("INSERT INTO chunks_fts(rowid, text) VALUES (?, ?)");
-      for (const c of chunks) {
-        const info = insChunk.run(id, row.user_id, c.page, c.ord, c.start, c.end, c.text);
-        insFts.run(Number(info.lastInsertRowid), c.text);
-      }
-      // previous version: same user, company and type, earlier fiscal year
       let previous: number | null = null;
       if (companyId !== null && fiscalYear !== null && docType !== "other") {
-        const prev = d
-          .prepare(
-            `SELECT id FROM documents WHERE user_id = ? AND company_id = ? AND doc_type = ? AND fiscal_year < ? AND id != ?
-              ORDER BY fiscal_year DESC, id DESC LIMIT 1`,
-          )
-          .get(row.user_id, companyId, docType, fiscalYear, id) as { id: number } | undefined;
-        previous = prev?.id ?? null;
+        const prev = await t.query<{ id: number }>(
+          `select id from documents where user_id = $1 and company_id = $2 and doc_type = $3 and fiscal_year < $4 and id <> $5
+           order by fiscal_year desc, id desc limit 1`,
+          [userId, companyId, docType, fiscalYear, id],
+        );
+        previous = prev[0]?.id ?? null;
       }
-      d.prepare(
-        `UPDATE documents SET status = ?, stage = NULL, error = NULL, doc_type = ?, doc_type_confidence = ?, issuer = ?, company_id = ?,
-           fiscal_year = ?, period_label = ?, period_end = ?, currency = ?, units = ?, language = ?, page_count = ?, text_chars = ?,
-           tags = ?, summary = ?, metrics = ?, risks = ?, warnings = ?, previous_version_id = ?, processed_at = ?
-         WHERE id = ?`,
-      ).run(
-        status,
-        docType,
-        analysis.classification.confidence,
-        analysis.issuer?.issuer ?? null,
-        companyId,
-        fiscalYear,
-        analysis.period.periodLabel ?? null,
-        analysis.period.periodEnd ?? null,
-        analysis.units.currency ?? null,
-        analysis.units.units ?? null,
-        analysis.language,
-        pages.length,
-        pages.reduce((s, p) => s + p.text.length, 0),
-        JSON.stringify(analysis.tags),
-        JSON.stringify(analysis.summary),
-        JSON.stringify(analysis.keyFigures),
-        JSON.stringify(analysis.risks),
-        JSON.stringify(warnings),
-        previous,
-        nowIso(),
-        id,
+      await t.query(
+        `update documents set status = $1, stage = null, error = null, doc_type = $2, doc_type_confidence = $3, issuer = $4, company_id = $5,
+           fiscal_year = $6, period_label = $7, period_end = $8, currency = $9, units = $10, language = $11, page_count = $12, text_chars = $13,
+           tags = $14::jsonb, summary = $15::jsonb, metrics = $16::jsonb, risks = $17::jsonb, warnings = $18::jsonb, previous_version_id = $19, processed_at = now()
+         where id = $20`,
+        [
+          status,
+          docType,
+          analysis.classification.confidence,
+          analysis.issuer?.issuer ?? null,
+          companyId,
+          fiscalYear,
+          analysis.period.periodLabel ?? null,
+          analysis.period.periodEnd ?? null,
+          analysis.units.currency ?? null,
+          analysis.units.units ?? null,
+          analysis.language,
+          pages.length,
+          pages.reduce((s, p) => s + p.text.length, 0),
+          JSON.stringify(analysis.tags),
+          JSON.stringify(analysis.summary),
+          JSON.stringify(analysis.keyFigures),
+          JSON.stringify(analysis.risks),
+          JSON.stringify(warnings),
+          previous,
+          id,
+        ],
       );
-    })();
+    });
     return status;
   } catch (e) {
-    const message =
-      e instanceof DocumentParseError ? e.message : `Erreur de traitement : ${String((e as Error)?.message ?? e).slice(0, 300)}`;
-    d.prepare("UPDATE documents SET status = 'error', error = ?, processed_at = ? WHERE id = ?").run(message, nowIso(), id);
+    const message = e instanceof DocumentParseError ? e.message : `Erreur de traitement : ${String((e as Error)?.message ?? e).slice(0, 300)}`;
+    await asUser(userId, (t) => t.query("update documents set status = 'error', stage = null, error = $1, processed_at = now() where id = $2", [message, id]));
     return "error";
   }
 }
@@ -330,23 +326,23 @@ export async function processDocument(id: number): Promise<DocumentStatus> {
 let queueRun: Promise<number> | null = null;
 
 /**
- * Process up to `limit` queued documents sequentially (simple in-process worker).
- * Returns the number of documents processed. Concurrent calls share the same run.
+ * Process up to `limit` queued documents (background worker / scheduled job).
+ * Claims are atomic (update … where status = 'queued'), so several workers can share the queue.
  */
 export function processQueue(limit = 5): Promise<number> {
   if (queueRun) return queueRun;
   queueRun = (async () => {
     let n = 0;
     try {
-      const d = db();
-      const ids = d.prepare("SELECT id FROM documents WHERE status = 'queued' ORDER BY id LIMIT ?").all(limit) as { id: number }[];
+      const ids = await q<{ id: number }>("select id from documents where status = 'queued' order by id limit $1", [limit]);
       for (const { id } of ids) {
-        // atomic claim (another process may share the database)
-        const claimed = d.prepare("UPDATE documents SET status = 'processing', stage = 'parsing' WHERE id = ? AND status = 'queued'").run(id);
-        if (!claimed.changes) continue;
+        const claimed = await q<{ id: number }>("update documents set status = 'processing', stage = 'parsing' where id = $1 and status = 'queued' returning id", [id]);
+        if (!claimed.length) continue;
         await processDocument(id);
         n++;
       }
+      // documents stuck in "processing" for > 30 min (crashed worker) are re-queued
+      await q("update documents set status = 'queued', stage = null where status = 'processing' and coalesce(processed_at, created_at) < now() - interval '30 minutes'");
     } finally {
       queueRun = null;
     }
@@ -355,54 +351,41 @@ export function processQueue(limit = 5): Promise<number> {
   return queueRun;
 }
 
-/** Put a document back in the queue (e.g. after a pipeline upgrade). */
-export function requeueDocument(userId: number, id: number): boolean {
-  const r = db().prepare("UPDATE documents SET status = 'queued', stage = NULL, error = NULL WHERE id = ? AND user_id = ?").run(id, userId);
-  return r.changes > 0;
+export async function requeueDocument(userId: string, id: number): Promise<boolean> {
+  const r = await asUser(userId, (t) => t.query("update documents set status = 'queued', stage = null, error = null where id = $1 and user_id = $2 returning id", [id, userId]));
+  return r.length > 0;
 }
 
 // ---------------------------------------------------------------------------
 // Delete / update
 // ---------------------------------------------------------------------------
 
-export function deleteDocument(userId: number, id: number): boolean {
-  const d = db();
-  const row = d.prepare("SELECT id, storage_path FROM documents WHERE id = ? AND user_id = ?").get(id, userId) as
-    | { id: number; storage_path: string }
-    | undefined;
-  if (!row) return false;
-  d.transaction(() => {
-    clearDerived(id);
-    d.prepare("DELETE FROM documents WHERE id = ? AND user_id = ?").run(id, userId);
-  })();
-  const stillUsed = d.prepare("SELECT 1 FROM documents WHERE storage_path = ? LIMIT 1").get(row.storage_path);
-  if (!stillUsed) {
-    try {
-      fs.unlinkSync(row.storage_path);
-    } catch {
-      /* already gone */
-    }
-  }
+export async function deleteDocument(userId: string, id: number): Promise<boolean> {
+  const rows = await asUser(userId, async (t) => {
+    const r = await t.query<{ storage_path: string }>("delete from documents where id = $1 and user_id = $2 returning storage_path", [id, userId]);
+    return r;
+  });
+  if (!rows.length) return false;
+  const stillUsed = await asUser(userId, (t) => t.query("select 1 from documents where storage_path = $1 limit 1", [rows[0].storage_path]));
+  if (!stillUsed.length) await deleteObject(rows[0].storage_path);
   return true;
 }
 
-/** Update user-editable fields (folder, tags). */
-export function updateDocumentMeta(userId: number, id: number, patch: { folder?: string; tags?: string[] }): boolean {
+export async function updateDocumentMeta(userId: string, id: number, patch: { folder?: string; tags?: string[] }): Promise<boolean> {
   const sets: string[] = [];
-  const params: (string | number)[] = [];
+  const params: unknown[] = [];
   if (patch.folder !== undefined) {
-    sets.push("folder = ?");
     params.push(patch.folder.trim().slice(0, 120) || "Bibliothèque");
+    sets.push(`folder = $${params.length}`);
   }
   if (patch.tags !== undefined) {
-    sets.push("tags = ?");
     params.push(JSON.stringify([...new Set(patch.tags.map((t) => t.trim().slice(0, 60)).filter(Boolean))].slice(0, 50)));
+    sets.push(`tags = $${params.length}::jsonb`);
   }
   if (!sets.length) return false;
-  const r = db()
-    .prepare(`UPDATE documents SET ${sets.join(", ")} WHERE id = ? AND user_id = ?`)
-    .run(...params, id, userId);
-  return r.changes > 0;
+  params.push(id, userId);
+  const r = await asUser(userId, (t) => t.query(`update documents set ${sets.join(", ")} where id = $${params.length - 1} and user_id = $${params.length} returning id`, params));
+  return r.length > 0;
 }
 
 // ---------------------------------------------------------------------------
@@ -411,103 +394,85 @@ export function updateDocumentMeta(userId: number, id: number, patch: { folder?:
 
 const escapeLike = (s: string) => s.replace(/[\\%_]/g, (c) => "\\" + c);
 
-export function listDocuments(userId: number, filters: DocumentFilters = {}): DocumentListItem[] {
-  const where: string[] = ["user_id = ?"];
-  const params: (string | number)[] = [userId];
-  if (filters.companyId !== undefined) {
-    where.push("company_id = ?");
-    params.push(filters.companyId);
-  }
-  if (filters.docType) {
-    where.push("doc_type = ?");
-    params.push(filters.docType);
-  }
-  if (filters.year !== undefined) {
-    where.push("fiscal_year = ?");
-    params.push(filters.year);
-  }
-  if (filters.folder) {
-    where.push("folder = ?");
-    params.push(filters.folder);
-  }
-  if (filters.status) {
-    where.push("status = ?");
-    params.push(filters.status);
-  }
-  const q = filters.q?.trim();
-  if (q) {
-    const like = `%${escapeLike(q)}%`;
-    const ors = ["filename LIKE ? ESCAPE '\\'", "issuer LIKE ? ESCAPE '\\'", "tags LIKE ? ESCAPE '\\'"];
-    params.push(like, like, like);
-    const match = buildFtsQuery(q);
-    if (match) {
-      ors.push(
-        `id IN (SELECT c.document_id FROM chunks_fts JOIN document_chunks c ON c.id = chunks_fts.rowid
-                 WHERE chunks_fts MATCH ? AND c.user_id = ?)`,
-      );
-      params.push(match, userId);
+export async function listDocuments(userId: string, filters: DocumentFilters = {}): Promise<DocumentListItem[]> {
+  const params: unknown[] = [userId];
+  const where: string[] = ["user_id = $1"];
+  const add = (sql: string, v: unknown) => {
+    params.push(v);
+    where.push(sql.replace("?", `$${params.length}`));
+  };
+  if (filters.companyId !== undefined) add("company_id = ?", filters.companyId);
+  if (filters.docType) add("doc_type = ?", filters.docType);
+  if (filters.year !== undefined) add("fiscal_year = ?", filters.year);
+  if (filters.folder) add("folder = ?", filters.folder);
+  if (filters.status) add("status = ?", filters.status);
+  const text = filters.q?.trim();
+  if (text) {
+    params.push(`%${escapeLike(text)}%`);
+    const p = `$${params.length}`;
+    const ors = [`filename ilike ${p}`, `issuer ilike ${p}`, `tags::text ilike ${p}`];
+    const tsq = buildTsQuery(text);
+    if (tsq) {
+      params.push(tsq);
+      ors.push(`id in (select c.document_id from document_chunks c where c.tsv @@ to_tsquery('simple', $${params.length}) and c.user_id = $1)`);
     }
-    where.push(`(${ors.join(" OR ")})`);
+    where.push(`(${ors.join(" or ")})`);
   }
   const limit = Math.max(1, Math.min(filters.limit ?? 200, 1000));
   const offset = Math.max(0, filters.offset ?? 0);
-  const rows = db()
-    .prepare(`SELECT ${LIST_COLUMNS} FROM documents WHERE ${where.join(" AND ")} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`)
-    .all(...params, limit, offset) as DbDocument[];
+  params.push(limit, offset);
+  const rows = await asUser(userId, (t) =>
+    t.query<DbDocument>(`select ${LIST_COLUMNS} from documents where ${where.join(" and ")} order by created_at desc, id desc limit $${params.length - 1} offset $${params.length}`, params),
+  );
   return rows.map(toListItem);
 }
 
-export function getDocument(userId: number, id: number): DocumentRow | null {
-  const r = db().prepare("SELECT * FROM documents WHERE id = ? AND user_id = ?").get(id, userId) as DbDocument | undefined;
-  return r ? toRow(r) : null;
+export async function getDocument(userId: string, id: number): Promise<DocumentRow | null> {
+  const r = await asUser(userId, (t) => t.query<DbDocument>("select * from documents where id = $1 and user_id = $2", [id, userId]));
+  return r[0] ? toRow(r[0]) : null;
 }
 
-export function getPage(userId: number, id: number, page: number): DocumentPage | null {
-  const d = db();
-  const doc = d.prepare("SELECT id FROM documents WHERE id = ? AND user_id = ?").get(id, userId);
-  if (!doc) return null;
-  const p = d.prepare("SELECT page, label, text FROM document_pages WHERE document_id = ? AND page = ?").get(id, page) as
-    | { page: number; label: string | null; text: string }
-    | undefined;
-  if (!p) return null;
-  const count = (d.prepare("SELECT COUNT(*) AS n FROM document_pages WHERE document_id = ?").get(id) as { n: number }).n;
-  const tables = (d.prepare("SELECT page, name, rows FROM document_tables WHERE document_id = ? AND page = ? ORDER BY id").all(id, page) as {
-    page: number;
-    name: string | null;
-    rows: string;
-  }[]).map((t) => ({ page: t.page, name: t.name ?? undefined, rows: json<string[][]>(t.rows, []) }));
-  return { documentId: id, page: p.page, label: p.label ?? `Page ${p.page}`, text: p.text, pageCount: count, tables };
+export async function getPage(userId: string, id: number, page: number): Promise<DocumentPage | null> {
+  return asUser(userId, async (t) => {
+    const doc = await t.query("select id from documents where id = $1 and user_id = $2", [id, userId]);
+    if (!doc.length) return null;
+    const p = (await t.query<{ page: number; label: string | null; text: string }>("select page, label, text from document_pages where document_id = $1 and page = $2", [id, page]))[0];
+    if (!p) return null;
+    const count = (await t.query<{ n: number }>("select count(*)::int n from document_pages where document_id = $1", [id]))[0].n;
+    const tables = (await t.query<{ page: number; name: string | null; rows: unknown }>("select page, name, rows from document_tables where document_id = $1 and page = $2 order by id", [id, page])).map((tb) => ({
+      page: tb.page,
+      name: tb.name ?? undefined,
+      rows: json<string[][]>(tb.rows, []),
+    }));
+    return { documentId: id, page: p.page, label: p.label ?? `Page ${p.page}`, text: p.text, pageCount: count, tables };
+  });
 }
 
-/** File on disk for downloads (path is server-side only). */
-export function getDocumentFile(userId: number, id: number): { path: string; filename: string; mime: string } | null {
-  const r = db().prepare("SELECT storage_path, filename, mime FROM documents WHERE id = ? AND user_id = ?").get(id, userId) as
-    | { storage_path: string; filename: string; mime: string }
-    | undefined;
-  return r && fs.existsSync(r.storage_path) ? { path: r.storage_path, filename: r.filename, mime: r.mime } : null;
+/** Original file bytes, after an RLS ownership check. */
+export async function getDocumentFile(userId: string, id: number): Promise<{ data: Buffer; filename: string; mime: string } | null> {
+  const r = await asUser(userId, (t) => t.query<{ storage_path: string; filename: string; mime: string }>("select storage_path, filename, mime from documents where id = $1 and user_id = $2", [id, userId]));
+  if (!r[0]) return null;
+  const data = await getObject(r[0].storage_path);
+  return data ? { data, filename: r[0].filename, mime: r[0].mime } : null;
 }
 
-function loadPages(id: number): { page: number; label: string; text: string }[] {
-  return db().prepare("SELECT page, COALESCE(label, 'Page ' || page) AS label, text FROM document_pages WHERE document_id = ? ORDER BY page").all(id) as {
-    page: number;
-    label: string;
-    text: string;
-  }[];
+async function loadPages(userId: string, id: number): Promise<{ page: number; label: string; text: string }[]> {
+  return asUser(userId, (t) => t.query("select page, coalesce(label, 'Page ' || page) as label, text from document_pages where document_id = $1 order by page", [id]));
 }
 
 /** Passages that look like prompt-injection attempts (for the AI layer to warn / fence). */
-export function getSuspiciousPassages(userId: number, id: number): SuspiciousPassage[] {
-  if (!db().prepare("SELECT 1 FROM documents WHERE id = ? AND user_id = ?").get(id, userId)) return [];
-  return flagSuspiciousInstructions(loadPages(id));
+export async function getSuspiciousPassages(userId: string, id: number): Promise<SuspiciousPassage[]> {
+  const pages = await loadPages(userId, id);
+  return pages.length ? flagSuspiciousInstructions(pages) : [];
 }
 
 /** Compare two of the user's documents (A = older, B = newer). Null if either is missing. */
-export function diffStoredDocuments(userId: number, idA: number, idB: number): DocDiff | null {
-  const a = getDocument(userId, idA);
-  const b = getDocument(userId, idB);
+export async function diffStoredDocuments(userId: string, idA: number, idB: number): Promise<DocDiff | null> {
+  const a = await getDocument(userId, idA);
+  const b = await getDocument(userId, idB);
   if (!a || !b) return null;
   return diffDocuments(
-    { documentId: a.id, label: a.filename, pages: loadPages(a.id), keyFigures: a.metrics },
-    { documentId: b.id, label: b.filename, pages: loadPages(b.id), keyFigures: b.metrics },
+    { documentId: a.id, label: a.filename, pages: await loadPages(userId, a.id), keyFigures: a.metrics },
+    { documentId: b.id, label: b.filename, pages: await loadPages(userId, b.id), keyFigures: b.metrics },
   );
 }

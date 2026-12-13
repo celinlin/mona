@@ -42,3 +42,9 @@ yarn-error.log*
 next-env.d.ts
 /data/
 /storage/
+
+# DuckDB-WASM assets copied by scripts/copy-duckdb.mjs (postinstall)
+/public/duckdb/
+
+# local data
+/data/

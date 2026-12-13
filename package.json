@@ -1,5 +1,5 @@
 {
-  "name": "monarch",
+  "name": "mona",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -9,21 +9,29 @@
     "lint": "eslint",
     "test": "vitest run",
     "test:live": "LIVE=1 vitest run tests/live.sec.test.ts",
-    "typecheck": "tsc --noEmit -p ."
+    "typecheck": "tsc --noEmit -p .",
+    "job": "NODE_USE_ENV_PROXY=1 node --conditions=react-server --import tsx scripts/job.ts",
+    "db:migrate": "node --conditions=react-server --import tsx scripts/migrate.ts",
+    "postinstall": "node scripts/copy-duckdb.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.16.0",
+    "@duckdb/duckdb-wasm": "^1.32.0",
+    "@electric-sql/pglite": "^0.6.3",
+    "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "^2.120.0",
     "@tanstack/react-virtual": "^3.14.31",
-    "better-sqlite3": "^13.2.0",
     "cheerio": "^1.2.0",
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
     "exceljs": "^4.4.0",
+    "fast-xml-parser": "^5.12.1",
     "jszip": "^3.10.2",
     "lucide-react": "^1.85.0",
     "mammoth": "^1.13.0",
     "next": "15.5.29",
     "papaparse": "^5.7.1",
+    "postgres": "^4.3.0",
     "react": "19.1.0",
     "react-dom": "19.1.0",
     "recharts": "^3.11.3",
@@ -34,7 +42,6 @@
   "devDependencies": {
     "@eslint/eslintrc": "^3",
     "@tailwindcss/postcss": "^4",
-    "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^22.20.7",
     "@types/papaparse": "^5.5.2",
     "@types/react": "^19",
@@ -42,6 +49,7 @@
     "eslint": "^9",
     "eslint-config-next": "15.5.29",
     "tailwindcss": "^4",
+    "tsx": "^4.23.16",
     "typescript": "^5",
     "vitest": "^5.1.2"
   }

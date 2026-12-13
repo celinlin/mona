@@ -2,29 +2,24 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import {
-  Sunrise, LineChart, Building2, SlidersHorizontal, Sigma, FileText, Scale, Star, NotebookPen, Settings,
-  Search, Sparkles, Bell, Moon, Sun, Menu, X,
-} from "lucide-react";
+import { Newspaper, LineChart, Building2, BookOpenText, Sigma, ListFilter, Wallet, Settings, Search, Bell, Moon, Sun, Menu, X, MessageSquareText, LogIn } from "lucide-react";
 import { CommandPalette } from "./CommandPalette";
 import { Assistant } from "./Assistant";
 
 export const NAV = [
-  { href: "/", label: "Home", fr: "Briefing", icon: Sunrise },
-  { href: "/markets", label: "Markets", fr: "Marchés", icon: LineChart },
-  { href: "/companies", label: "Companies", fr: "Entreprises", icon: Building2 },
-  { href: "/screener", label: "Screener", fr: "Screener", icon: SlidersHorizontal, phase: 2 },
-  { href: "/lab", label: "Numbers Lab", fr: "Numbers Lab", icon: Sigma, phase: 2 },
-  { href: "/documents", label: "Documents", fr: "Documents", icon: FileText },
-  { href: "/valuation", label: "Valuation", fr: "Valorisation", icon: Scale, phase: 3 },
-  { href: "/watchlist", label: "Watchlist", fr: "Watchlist", icon: Star },
-  { href: "/research", label: "Research", fr: "Journal", icon: NotebookPen },
-  { href: "/settings", label: "Settings", fr: "Réglages", icon: Settings },
+  { href: "/", label: "Today", hint: "Actualité financière du jour", icon: Newspaper },
+  { href: "/markets", label: "Markets", hint: "Indices, taux, devises, matières premières", icon: LineChart },
+  { href: "/companies", label: "Companies", hint: "Analyse des entreprises", icon: Building2 },
+  { href: "/research", label: "Research", hint: "Documents, journal, analyses", icon: BookOpenText, private: true },
+  { href: "/analytics", label: "Analytics", hint: "Analyse quantitative locale", icon: Sigma },
+  { href: "/screener", label: "Screener", hint: "Filtrer l'univers SEC", icon: ListFilter },
+  { href: "/portfolio", label: "Portfolio", hint: "Watchlist, portefeuille, alertes", icon: Wallet, private: true },
+  { href: "/settings", label: "Settings", hint: "Compte, confidentialité, état des données", icon: Settings },
 ] as const;
 
 export type AssistantScope = { ticker?: string; companyName?: string; documentIds?: number[]; label?: string };
 type Ctx = {
-  demo: boolean;
+  signedIn: boolean;
   openPalette: () => void;
   askAssistant: (q?: string, scope?: AssistantScope) => void;
   setScope: (s: AssistantScope | null) => void;
@@ -43,7 +38,15 @@ export function AssistantScopeSetter({ scope }: { scope: AssistantScope }) {
   return null;
 }
 
-export function Shell({ user, unread, demo = false, children }: { user: { name: string }; unread: number; demo?: boolean; children: React.ReactNode }) {
+export function Wordmark({ size = 22 }: { size?: number }) {
+  return (
+    <span className="display leading-none select-none" style={{ fontSize: size }} aria-label="mona.">
+      mona<span className="text-sage">.</span>
+    </span>
+  );
+}
+
+export function Shell({ user, unread, authAvailable, children }: { user: { name: string } | null; unread: number; authAvailable: boolean; children: React.ReactNode }) {
   const path = usePathname();
   const router = useRouter();
   const [palette, setPalette] = useState(false);
@@ -81,7 +84,7 @@ export function Shell({ user, unread, demo = false, children }: { user: { name: 
     const t = theme === "dark" ? "light" : "dark";
     document.documentElement.dataset.theme = t;
     try {
-      localStorage.setItem("monarch-theme", t);
+      localStorage.setItem("mona-theme", t);
     } catch {}
     setTheme(t);
   };
@@ -90,11 +93,12 @@ export function Shell({ user, unread, demo = false, children }: { user: { name: 
     setOverrideScope(s ?? null);
     setAssistant((a) => ({ open: true, q, nonce: a.nonce + 1 }));
   }, []);
-  const ctx = useMemo<Ctx>(() => ({ demo, openPalette: () => setPalette(true), askAssistant, setScope }), [askAssistant, demo]);
+  const ctx = useMemo<Ctx>(() => ({ signedIn: !!user, openPalette: () => setPalette(true), askAssistant, setScope }), [askAssistant, user]);
   const active = (href: string) => (href === "/" ? path === "/" : path.startsWith(href));
+  const login = `/login?next=${encodeURIComponent(path)}`;
 
   const navList = (
-    <nav className="flex flex-col gap-0.5" aria-label="Navigation principale">
+    <nav className="flex flex-col" aria-label="Navigation principale">
       {NAV.map((n) => {
         const Icon = n.icon;
         const on = active(n.href);
@@ -102,96 +106,112 @@ export function Shell({ user, unread, demo = false, children }: { user: { name: 
           <Link
             key={n.href}
             href={n.href}
+            title={n.hint}
             aria-current={on ? "page" : undefined}
-            className={`group flex items-center gap-3 h-9 px-2.5 rounded-lg text-[14px] transition-colors ${on ? "bg-surface-2 text-ink font-medium" : "text-ink-2 hover:text-ink hover:bg-surface-2/60"}`}
+            className={`flex items-center gap-3 h-9 px-3 -mx-1 rounded-md text-[14px] transition-colors ${on ? "bg-surface-2 text-ink font-medium" : "text-ink-2 hover:text-ink"}`}
           >
-            <Icon size={17} strokeWidth={on ? 2 : 1.7} className={on ? "text-accent" : ""} />
-            <span className="flex-1">{n.fr}</span>
-            {"phase" in n && <span className="text-[10px] text-ink-3 border border-line rounded px-1 leading-4">P{n.phase}</span>}
+            <Icon size={16} strokeWidth={1.75} className={on ? "text-ink" : "text-ink-3"} />
+            <span className="flex-1">{n.label}</span>
+            {"private" in n && !user && <span className="text-[10.5px] text-ink-3">connexion</span>}
           </Link>
         );
       })}
     </nav>
   );
 
+  const account = user ? (
+    <div className="flex items-center justify-between gap-2 text-[13px]">
+      <span className="truncate text-ink-2">{user.name}</span>
+      <a href="/logout" className="text-ink-3 hover:text-ink">Déconnexion</a>
+    </div>
+  ) : authAvailable ? (
+    <Link href={login} className="flex items-center gap-2 h-9 px-3 rounded-md border border-line text-[13px] hover:border-line-strong">
+      <LogIn size={14} /> Se connecter
+    </Link>
+  ) : (
+    <p className="text-[11.5px] text-ink-3 leading-snug">Connexion non configurée sur cette instance (voir Settings).</p>
+  );
+
   return (
     <ShellCtx.Provider value={ctx}>
-      <div className="min-h-dvh lg:grid lg:grid-cols-[232px_1fr]">
-        {/* Desktop sidebar */}
-        <aside className="hidden lg:flex flex-col gap-6 sticky top-0 h-dvh border-r border-line px-3 py-5 bg-bg">
-          <Link href="/" className="flex items-center gap-2 px-2.5">
-            <svg width="22" height="22" viewBox="0 0 32 32" aria-hidden><path d="M8 23V10l8 7 8-7v13" fill="none" stroke="var(--accent)" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
-            <span className="tracking-[0.22em] text-[12.5px] font-semibold">MONARCH</span>
+      <div className="min-h-dvh lg:grid lg:grid-cols-[220px_1fr]">
+        <aside className="hidden lg:flex flex-col gap-7 sticky top-0 h-dvh border-r border-line px-5 py-6">
+          <Link href="/" className="flex flex-col gap-1">
+            <Wordmark size={26} />
+            <span className="text-[11px] text-ink-3 tracking-wide">Beyond the numbers.</span>
           </Link>
-          <button onClick={() => setPalette(true)} className="mx-1 flex items-center gap-2 h-9 px-2.5 rounded-lg border border-line bg-surface text-ink-3 text-[13.5px] hover:border-line-strong transition-colors">
-            <Search size={15} />
-            <span className="flex-1 text-left">Rechercher…</span>
-            <kbd className="text-[11px] font-mono border border-line rounded px-1">⌘K</kbd>
+          <button onClick={() => setPalette(true)} className="flex items-center gap-2 h-9 px-3 rounded-md border border-line bg-surface text-ink-3 text-[13px] hover:border-line-strong transition-colors">
+            <Search size={14} />
+            <span className="flex-1 text-left">Rechercher</span>
+            <kbd className="text-[10.5px] font-mono">⌘K</kbd>
           </button>
           {navList}
-          <div className="mt-auto px-2.5 flex items-center justify-between text-[13px] text-ink-3">
-            <span className="truncate">{demo ? "Démo publique" : user.name}</span>
-            <button onClick={toggleTheme} aria-label="Changer de thème" className="p-1.5 rounded-md hover:bg-surface-2 hover:text-ink">
-              {theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
+          <div className="mt-auto space-y-3">
+            {account}
+            <button onClick={toggleTheme} className="flex items-center gap-2 text-[12.5px] text-ink-3 hover:text-ink" aria-label="Changer de thème">
+              {theme === "dark" ? <Sun size={14} /> : <Moon size={14} />} {theme === "dark" ? "Mode clair" : "Mode sombre"}
             </button>
           </div>
         </aside>
 
         <div className="min-w-0 flex flex-col">
-          {/* Top bar */}
-          <header className="sticky top-0 z-30 h-14 flex items-center gap-2 px-4 lg:px-8 border-b border-line bg-bg/85 backdrop-blur-md">
+          <header className="sticky top-0 z-30 h-13 flex items-center gap-1 px-4 lg:px-10 border-b border-line bg-bg/95" style={{ height: 52 }}>
             <button className="lg:hidden p-2 -ml-2" onClick={() => setDrawer(true)} aria-label="Menu">
               <Menu size={20} />
             </button>
-            <Link href="/" className="lg:hidden tracking-[0.2em] text-[12px] font-semibold">MONARCH</Link>
+            <Link href="/" className="lg:hidden">
+              <Wordmark size={21} />
+            </Link>
             <div className="flex-1" />
             <button onClick={() => setPalette(true)} className="lg:hidden p-2" aria-label="Rechercher">
-              <Search size={19} />
+              <Search size={18} />
             </button>
-            <Link href="/watchlist#alertes" className="relative p-2 rounded-lg hover:bg-surface-2" aria-label={`Alertes${unread ? ` (${unread} non lues)` : ""}`}>
-              <Bell size={18} />
-              {unread > 0 && <span className="absolute top-1 right-1 min-w-4 h-4 px-1 rounded-full bg-accent text-accent-ink text-[10px] font-semibold flex items-center justify-center">{unread}</span>}
-            </Link>
-            <button onClick={() => askAssistant()} className="flex items-center gap-2 h-9 px-3 rounded-lg bg-ink text-bg text-[13.5px] font-medium hover:opacity-90">
-              <Sparkles size={15} />
-              <span className="hidden sm:inline">Analyser</span>
+            {user && (
+              <Link href="/portfolio#alertes" className="relative p-2 rounded-md hover:bg-surface-2" aria-label={`Alertes${unread ? ` (${unread} non lues)` : ""}`}>
+                <Bell size={17} strokeWidth={1.75} />
+                {unread > 0 && <span className="absolute top-1 right-0.5 min-w-4 h-4 px-1 rounded-full bg-down text-white text-[10px] font-semibold flex items-center justify-center num">{unread}</span>}
+              </Link>
+            )}
+            <button onClick={() => askAssistant()} className="flex items-center gap-2 h-8 px-3 ml-1 rounded-md bg-accent text-accent-ink text-[13px] font-medium hover:opacity-90">
+              <MessageSquareText size={14} strokeWidth={1.75} />
+              <span className="hidden sm:inline">Assistant</span>
               <kbd className="hidden md:inline text-[10.5px] font-mono opacity-60">⌘J</kbd>
             </button>
           </header>
-          {demo && (
-            <div className="px-4 lg:px-8 py-2 text-[12px] bg-accent-soft text-accent border-b border-line">
-              Démo publique en lecture seule — données réelles (SEC, BCE, FRED, cours différés). Documents, watchlist et journal sont réservés à l’instance personnelle. Outil d’analyse, pas un conseil en investissement.
-            </div>
-          )}
-          <main className="flex-1 min-w-0 px-4 lg:px-8 pt-6 pb-28 lg:pb-12">{children}</main>
+          <main className="flex-1 min-w-0 px-4 lg:px-10 pt-7 pb-28 lg:pb-14">{children}</main>
         </div>
       </div>
 
-      {/* Mobile drawer */}
       {drawer && (
-        <div className="lg:hidden fixed inset-0 z-50" role="dialog" aria-modal>
+        <div className="lg:hidden fixed inset-0 z-50" role="dialog" aria-modal aria-label="Menu">
           <div className="absolute inset-0 bg-black/30" onClick={() => setDrawer(false)} />
-          <div className="absolute left-0 top-0 bottom-0 w-[78%] max-w-[300px] bg-bg border-r border-line p-4 flex flex-col gap-5 fade-in">
+          <div className="absolute left-0 top-0 bottom-0 w-[80%] max-w-[300px] bg-bg border-r border-line p-5 flex flex-col gap-6 fade-in">
             <div className="flex items-center justify-between">
-              <span className="tracking-[0.22em] text-[12.5px] font-semibold">MONARCH</span>
-              <button onClick={() => setDrawer(false)} aria-label="Fermer"><X size={20} /></button>
+              <Wordmark size={24} />
+              <button onClick={() => setDrawer(false)} aria-label="Fermer">
+                <X size={20} />
+              </button>
             </div>
             {navList}
-            <button onClick={toggleTheme} className="mt-auto flex items-center gap-2 text-[14px] text-ink-2">{theme === "dark" ? <Sun size={16} /> : <Moon size={16} />} Thème</button>
+            <div className="mt-auto space-y-3">
+              {account}
+              <button onClick={toggleTheme} className="flex items-center gap-2 text-[13px] text-ink-2">
+                {theme === "dark" ? <Sun size={15} /> : <Moon size={15} />} Thème
+              </button>
+            </div>
           </div>
         </div>
       )}
 
-      {/* Mobile bottom bar: the five daily destinations */}
-      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-line bg-bg/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]" aria-label="Navigation rapide">
+      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-line bg-bg/95 pb-[env(safe-area-inset-bottom)]" aria-label="Navigation rapide">
         <div className="grid grid-cols-5">
-          {[NAV[0], NAV[1], NAV[2], NAV[5], NAV[7]].map((n) => {
+          {[NAV[0], NAV[1], NAV[2], NAV[3], NAV[6]].map((n) => {
             const Icon = n.icon;
             const on = active(n.href);
             return (
-              <Link key={n.href} href={n.href} className={`flex flex-col items-center gap-0.5 py-2 text-[10.5px] ${on ? "text-accent" : "text-ink-3"}`}>
-                <Icon size={19} strokeWidth={on ? 2.1 : 1.7} />
-                {n.fr}
+              <Link key={n.href} href={n.href} className={`flex flex-col items-center gap-0.5 py-2 text-[10.5px] ${on ? "text-ink font-medium" : "text-ink-3"}`}>
+                <Icon size={18} strokeWidth={on ? 2 : 1.6} />
+                {n.label}
               </Link>
             );
           })}

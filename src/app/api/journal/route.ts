@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { apiUser } from "@/lib/server/auth";
-import { db, nowIso } from "@/lib/server/db";
+import { asUser } from "@/lib/server/db";
 
 const Entry = z.object({
   id: z.number().int().optional(),
@@ -21,15 +21,21 @@ export async function POST(req: Request) {
   const p = Entry.safeParse(await req.json().catch(() => null));
   if (!p.success) return NextResponse.json({ error: "Requête invalide" }, { status: 400 });
   const e = p.data;
-  const d = db();
   if (e.id && e.delete) {
-    d.prepare("DELETE FROM journal_entries WHERE id=? AND user_id=?").run(e.id, u.id);
+    await asUser(u.id, (t) => t.query("delete from journal_entries where id = $1 and user_id = $2", [e.id, u.id]));
     return NextResponse.json({ ok: true });
   }
   if (e.id) {
-    d.prepare("UPDATE journal_entries SET kind=?, title=?, body=?, status=?, review_at=?, updated_at=? WHERE id=? AND user_id=?").run(e.kind, e.title, e.body, e.status, e.reviewAt ?? null, nowIso(), e.id, u.id);
+    await asUser(u.id, (t) =>
+      t.query("update journal_entries set kind = $1, title = $2, body = $3, status = $4, review_at = $5, updated_at = now() where id = $6 and user_id = $7", [e.kind, e.title, e.body, e.status, e.reviewAt || null, e.id, u.id]),
+    );
     return NextResponse.json({ ok: true, id: e.id });
   }
-  const id = d.prepare("INSERT INTO journal_entries (user_id, company_id, kind, title, body, status, review_at, attachments, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)").run(u.id, e.companyId ?? null, e.kind, e.title, e.body, e.status, e.reviewAt ?? null, JSON.stringify(e.attachments ?? []), nowIso(), nowIso()).lastInsertRowid;
-  return NextResponse.json({ ok: true, id: Number(id) });
+  const rows = await asUser(u.id, (t) =>
+    t.query<{ id: number }>(
+      "insert into journal_entries (user_id, company_id, kind, title, body, status, review_at, attachments) values ($1,$2,$3,$4,$5,$6,$7,$8::jsonb) returning id",
+      [u.id, e.companyId ?? null, e.kind, e.title, e.body, e.status, e.reviewAt || null, JSON.stringify(e.attachments ?? [])],
+    ),
+  );
+  return NextResponse.json({ ok: true, id: rows[0].id });
 }

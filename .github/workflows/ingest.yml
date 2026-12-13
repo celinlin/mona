@@ -1,0 +1,69 @@
+# Server-side scheduled refresh (runs without any computer switched on).
+# The cron lines MUST mirror JOBS[*].cron in src/lib/server/jobs/runner.ts — tests/schedule.test.ts checks it.
+# Times are UTC. GitHub may delay scheduled runs by a few minutes under load.
+name: Ingestion planifiée
+
+on:
+  schedule:
+    - cron: "17 */3 * * *"   # news + market_quotes
+    - cron: "41 5,17 * * *"  # macro
+    - cron: "23 4 * * 1"     # sec_directory
+    - cron: "47 */6 * * *"   # watchlist_filings
+    - cron: "53 6 * * *"     # watchlist_facts
+    - cron: "11 3 * * 0"     # screener
+    - cron: "7 */2 * * *"    # documents
+    - cron: "5 5 * * *"      # daily_brief
+    - cron: "29 6 * * *"     # data_quality
+  workflow_dispatch:
+    inputs:
+      jobs:
+        description: "Tâches à lancer (séparées par des espaces, ou « all »)"
+        required: true
+        default: "market_quotes macro news"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ingest-${{ github.event.schedule || 'manual' }}
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+      MONA_SCHEDULER: "off"
+      DUCKDB_SKIP_EXTENSIONS: "1"
+    steps:
+      - name: Vérifier la configuration
+        id: cfg
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::notice::Secret DATABASE_URL absent — ingestion ignorée (voir docs/SETUP.md)."
+            echo "skip=1" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.cfg.outputs.skip != '1'
+      - uses: actions/setup-node@v4
+        if: steps.cfg.outputs.skip != '1'
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+        if: steps.cfg.outputs.skip != '1'
+      - name: Migrations
+        if: steps.cfg.outputs.skip != '1'
+        run: npm run db:migrate
+      - name: Tâches planifiées
+        if: steps.cfg.outputs.skip != '1' && github.event_name == 'schedule'
+        run: npm run job -- --cron "${{ github.event.schedule }}"
+      - name: Tâches manuelles
+        if: steps.cfg.outputs.skip != '1' && github.event_name == 'workflow_dispatch'
+        env:
+          JOBS_INPUT: ${{ inputs.jobs }}
+        run: npm run job -- $JOBS_INPUT

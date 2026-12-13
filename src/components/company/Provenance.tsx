@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { X, ExternalLink, FileCheck2, Calculator, AlertTriangle, Sparkles } from "lucide-react";
+import { X, ExternalLink, FileCheck2, Calculator, AlertTriangle } from "lucide-react";
 import type { Point, Provenance as Prov, InputRef } from "@/lib/server/fundamentals/normalize";
 import { fmt, type Kind } from "@/lib/format";
 import { useShell } from "../Shell";
@@ -34,7 +34,7 @@ function ProvNode({ p, currency, depth = 0 }: { p: Prov | null; currency: string
   }
   return (
     <div className="space-y-2 text-[13px]">
-      <div className="flex items-center gap-1.5 font-medium"><Calculator size={14} className="text-info" /> {p.kind === "derived" ? "Valeur dérivée" : "Valeur calculée"} par le moteur MONARCH</div>
+      <div className="flex items-center gap-1.5 font-medium"><Calculator size={14} className="text-info" /> {p.kind === "derived" ? "Valeur dérivée" : "Valeur calculée"} par le moteur de calcul mona.</div>
       <div className="rounded-md bg-surface-2 px-2.5 py-1.5 font-mono text-[12px]">{p.formula}</div>
       {p.assumptions?.map((a, i) => <div key={i} className="flex gap-2 text-warn text-[12.5px]"><AlertTriangle size={13} className="shrink-0 mt-0.5" />{a}</div>)}
       <div className="text-[12px] text-ink-3 uppercase tracking-wide">Entrées</div>
@@ -80,7 +80,7 @@ export function ProvenanceDrawer({ req, onClose }: { req: ProvRequest | null; on
           <div className="mt-5 space-y-5">
             <div className="display text-[34px] num">{fmt(data.point.value, req.kind, req.currency)}</div>
             <ProvNode p={data.point.provenance} currency={req.currency} />
-            <button onClick={() => askAssistant(`Explique l'évolution de ${req.label} de ${req.ticker} et ce qui l'explique`, { ticker: req.ticker })} className="inline-flex items-center gap-1.5 text-[13px] text-accent hover:underline"><Sparkles size={13} /> Analyser cette métrique avec l’IA</button>
+            <button onClick={() => askAssistant(`Explique l'évolution de ${req.label} de ${req.ticker} et ce qui l'explique`, { ticker: req.ticker })} className="inline-flex items-center gap-1.5 text-[13px] text-accent hover:underline">Demander une explication</button>
           </div>
         )}
       </aside>

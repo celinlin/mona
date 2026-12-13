@@ -1,5 +1,5 @@
 import "server-only";
-import { db } from "../db";
+import { one } from "../db";
 import type { SourceRef } from "@/lib/ai-types";
 import { loadCompany, seriesFor, filingsFor, sectorRelevance, type CompanyRow } from "../fundamentals/service";
 import type { Point, Provenance, SeriesMap } from "../fundamentals/normalize";
@@ -42,7 +42,6 @@ const STOP_TICKERS = new Set(["A", "I", "ROE", "ROA", "ROIC", "FCF", "EPS", "BPA
 
 export async function detectCompanies(text: string, hint?: string): Promise<{ tickers: string[]; nonSec: string[] }> {
   await ensureTickerDirectory();
-  const d = db();
   const out: string[] = [];
   if (hint) out.push(hint.toUpperCase());
   const lower = text.toLowerCase();
@@ -51,7 +50,7 @@ export async function detectCompanies(text: string, hint?: string): Promise<{ ti
   }
   for (const tok of text.match(/\b[A-Z][A-Z0-9.\-]{0,5}\b/g) ?? []) {
     if (STOP_TICKERS.has(tok)) continue;
-    if (d.prepare("SELECT 1 FROM ticker_directory WHERE ticker = ?").get(tok)) out.push(tok);
+    if (await one("select 1 from ticker_directory where ticker = $1", [tok])) out.push(tok);
   }
   const nonSec = NON_SEC.filter((n) => new RegExp(`(^|[^a-zà-ü])${n}([^a-zà-ü]|$)`).test(lower));
   return { tickers: [...new Set(out)].slice(0, 6), nonSec: [...new Set(nonSec)] };
@@ -99,8 +98,8 @@ function provSources(src: Sources, company: CompanyRow, prov: Provenance | null,
 export async function companyEvidence(ticker: string, src: Sources, years = 5): Promise<CompanyEvidence | null> {
   const company = await loadCompany(ticker);
   if (!company) return null;
-  const series = seriesFor(company, "annual");
-  const ttm = seriesFor(company, "ttm");
+  const series = await seriesFor(company, "annual");
+  const ttm = await seriesFor(company, "ttm");
   const allPeriods = [...new Set((series.revenue ?? series.net_income ?? []).map((p) => p.period))];
   const periods = allPeriods.slice(-years);
   const revisions: string[] = [];
@@ -113,7 +112,7 @@ export async function companyEvidence(ticker: string, src: Sources, years = 5): 
   }
   for (const k of KEY_METRICS) {
     const d = DERIVED_BY_KEY[k];
-    if (d) src.add(`calc:${k}`, { kind: "calc", label: `Calcul MONARCH — ${d.label}`, formula: d.formula });
+    if (d) src.add(`calc:${k}`, { kind: "calc", label: `Calcul mona. — ${d.label}`, formula: d.formula });
   }
   return {
     company,
@@ -122,7 +121,7 @@ export async function companyEvidence(ticker: string, src: Sources, years = 5): 
     periods,
     sourceOf: (p, metric?: string) => {
       const ids = provSources(src, company, p.provenance);
-      if (metric && DERIVED_BY_KEY[metric]) ids.unshift(src.add(`calc:${metric}`, { kind: "calc", label: `Calcul MONARCH — ${DERIVED_BY_KEY[metric].label}`, formula: DERIVED_BY_KEY[metric].formula }));
+      if (metric && DERIVED_BY_KEY[metric]) ids.unshift(src.add(`calc:${metric}`, { kind: "calc", label: `Calcul mona. — ${DERIVED_BY_KEY[metric].label}`, formula: DERIVED_BY_KEY[metric].formula }));
       return ids;
     },
     relevance: sectorRelevance(company.sic),
@@ -134,8 +133,8 @@ export function value(series: SeriesMap, k: string, period: string) {
   return series[k]?.find((p) => p.period === period);
 }
 
-export function recentFilings(companyId: number, n = 6) {
-  return filingsFor(companyId, 40).filter((f) => ["10-K", "10-Q", "20-F", "8-K", "6-K", "40-F"].includes(f.form)).slice(0, n);
+export async function recentFilings(companyId: number, n = 6) {
+  return (await filingsFor(companyId, 40)).filter((f) => ["10-K", "10-Q", "20-F", "8-K", "6-K", "40-F"].includes(f.form)).slice(0, n);
 }
 
 /** Extract an explicit year window like "entre 2020 et 2026", "sur 10 ans", "dix dernières années". */

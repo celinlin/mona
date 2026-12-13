@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  serverExternalPackages: ["better-sqlite3", "exceljs", "unpdf", "mammoth", "jszip"],
+  serverExternalPackages: ["@electric-sql/pglite", "postgres", "exceljs", "unpdf", "mammoth", "jszip"],
   experimental: { serverActions: { bodySizeLimit: "60mb" } },
   poweredByHeader: false,
 };

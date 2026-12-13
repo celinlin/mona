@@ -1,12 +1,12 @@
 {
-  "name": "MONARCH",
+  "name": "mona",
   "image": "mcr.microsoft.com/devcontainers/javascript-node:22",
   "postCreateCommand": "npm ci && cp -n .env.example .env.local && npm run build",
   "postAttachCommand": "npm start",
   "forwardPorts": [3000],
   "portsAttributes": {
-    "3000": { "label": "MONARCH", "onAutoForward": "openBrowser" }
+    "3000": { "label": "mona", "onAutoForward": "openBrowser" }
   },
-  "containerEnv": { "MONARCH_INSECURE_COOKIE": "1" },
+  "containerEnv": { "MONA_INSECURE_COOKIE": "1", "MONA_LOCAL_AUTH": "1" },
   "hostRequirements": { "cpus": 2, "memory": "4gb" }
 }

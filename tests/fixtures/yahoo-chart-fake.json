@@ -1,0 +1,81 @@
+{
+ "chart": {
+  "result": [
+   {
+    "meta": {
+     "symbol": "FAKE.TEST",
+     "currency": "EUR",
+     "gmtoffset": 7200,
+     "exchangeTimezoneName": "Europe/Paris",
+     "currentTradingPeriod": {
+      "regular": {
+       "start": 1719212400,
+       "end": 1719243000
+      }
+     },
+     "_comment": "FICTIONAL TEST FIXTURE - values are invented for unit tests only, not market data"
+    },
+    "timestamp": [
+     1717398000,
+     1717484400,
+     1717570800,
+     1717657200,
+     1717743600,
+     1718866800,
+     1718953200,
+     1719212400,
+     1719230400
+    ],
+    "indicators": {
+     "quote": [
+      {
+       "close": [
+        50,
+        51,
+        null,
+        0,
+        52,
+        53,
+        90,
+        91,
+        92
+       ]
+      }
+     ],
+     "adjclose": [
+      {
+       "adjclose": [
+        49,
+        50,
+        null,
+        0,
+        51,
+        52.5,
+        89,
+        90,
+        91
+       ]
+      }
+     ]
+    },
+    "events": {
+     "splits": {
+      "1717743600": {
+       "date": 1717743600,
+       "numerator": 2,
+       "denominator": 1,
+       "splitRatio": "2:1"
+      }
+     },
+     "dividends": {
+      "1718866800": {
+       "date": 1718866800,
+       "amount": 0.5
+      }
+     }
+    }
+   }
+  ],
+  "error": null
+ }
+}

@@ -7,18 +7,20 @@ const newsreader = Newsreader({ variable: "--font-newsreader", subsets: ["latin"
 const mono = JetBrains_Mono({ variable: "--font-jetbrains", subsets: ["latin"], display: "swap" });
 
 export const metadata: Metadata = {
-  title: { default: "MONARCH", template: "%s · MONARCH" },
-  description: "Plateforme personnelle d'intelligence financière",
+  title: { default: "mona. — Financial Intelligence & Research", template: "%s · mona." },
+  description: "Beyond the numbers. Recherche financière personnelle : marchés, entreprises, documents — chaque chiffre sourcé.",
   icons: { icon: "/icon.svg" },
+  manifest: "/manifest.webmanifest",
+  applicationName: "mona.",
 };
 export const viewport: Viewport = {
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f6f3ec" },
-    { media: "(prefers-color-scheme: dark)", color: "#0b1020" },
+    { media: "(prefers-color-scheme: light)", color: "#f3f0e8" },
+    { media: "(prefers-color-scheme: dark)", color: "#181b19" },
   ],
 };
 
-const themeScript = `(function(){try{var t=localStorage.getItem('monarch-theme');if(!t||t==='system'){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}document.documentElement.dataset.theme=t}catch(e){}})()`;
+const themeScript = `(function(){try{var t=localStorage.getItem('mona-theme');if(!t||t==='system'){t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}document.documentElement.dataset.theme=t}catch(e){}})()`;
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (

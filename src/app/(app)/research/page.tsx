@@ -1,48 +1,84 @@
 import Link from "next/link";
 import { requireUser } from "@/lib/server/auth";
-import { PUBLIC_DEMO } from "@/lib/demo";
-import { db } from "@/lib/server/db";
-import { PageHeader, Section } from "@/components/ui";
+import { asUser, q } from "@/lib/server/db";
+import { listDocuments } from "@/lib/server/documents/store";
+import { searchLibrary } from "@/lib/server/documents/search";
+import { DOC_TYPE_LABELS } from "@/lib/server/documents/analyze";
+import { storageKind } from "@/lib/server/storage";
+import { PageHeader } from "@/components/ui";
+import { Library } from "@/components/documents/Library";
 import { JournalPanel, type JournalEntry } from "@/components/journal/JournalPanel";
 import { ago } from "@/lib/format";
 
-export const metadata = { title: "Journal de recherche" };
+export const metadata = { title: "Research" };
+export const dynamic = "force-dynamic";
 
-export default async function Research() {
+const TABS = [
+  ["documents", "Documents"],
+  ["journal", "Journal de recherche"],
+  ["analyses", "Analyses enregistrées"],
+] as const;
+
+export default async function Research({ searchParams }: { searchParams: Promise<{ q?: string; tab?: string }> }) {
   const user = await requireUser();
-  const d = db();
-  if (PUBLIC_DEMO)
-    return (
-      <div className="max-w-[760px] mx-auto">
-        <PageHeader eyebrow="Démo publique" title="Journal de recherche" sub="Cet espace est personnel : il est disponible dans votre propre instance MONARCH (connexion sécurisée, données isolées), pas dans la démo publique en lecture seule." />
-        <Link href="/companies" className="inline-flex h-9 px-3 rounded-lg bg-ink text-bg text-[13px] items-center">Explorer les entreprises</Link>
-      </div>
-    );
-  const entries = d.prepare("SELECT j.*, c.ticker FROM journal_entries j LEFT JOIN companies c ON c.id = j.company_id WHERE j.user_id=? ORDER BY j.created_at DESC LIMIT 500").all(user.id) as JournalEntry[];
-  const byCompany = d.prepare("SELECT c.ticker, c.name, COUNT(*) n, SUM(j.status='confirmed') ok, SUM(j.status='invalidated') ko, MAX(j.updated_at) last FROM journal_entries j JOIN companies c ON c.id=j.company_id WHERE j.user_id=? GROUP BY c.id ORDER BY last DESC").all(user.id) as { ticker: string; name: string; n: number; ok: number; ko: number; last: string }[];
-  const answers = d.prepare("SELECT id, question, mode, created_at FROM ai_answers WHERE user_id=? ORDER BY created_at DESC LIMIT 15").all(user.id) as { id: number; question: string; mode: string; created_at: string }[];
+  const { q: query, tab = "documents" } = await searchParams;
   return (
     <div className="max-w-[1240px] mx-auto">
-      <PageHeader eyebrow="Research Journal" title="Journal de recherche" sub="Hypothèses, arguments, risques et questions — datés, révisables, et confrontés plus tard à la réalité." />
-      {byCompany.length > 0 && (
-        <Section title="Par société" className="mb-10">
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
-            {byCompany.map((c) => (
-              <Link key={c.ticker} href={`/companies/${c.ticker}`} className="rounded-xl border border-line bg-surface p-3 hover:border-line-strong">
-                <div className="font-mono text-[12.5px]">{c.ticker}</div>
-                <div className="text-[13.5px] truncate">{c.name}</div>
-                <div className="text-[11.5px] text-ink-3 mt-1">{c.n} entrée(s) · <span className="text-up">{c.ok} confirmée(s)</span> · <span className="text-down">{c.ko} invalidée(s)</span> · {ago(c.last)}</div>
-              </Link>
-            ))}
-          </div>
-        </Section>
-      )}
-      <JournalPanel companyId={null} entries={entries} showCompany />
-      {answers.length > 0 && (
-        <Section title="Historique des analyses IA" className="mt-12">
-          <ul className="divide-y divide-line">{answers.map((a) => <li key={a.id} className="py-2 flex justify-between gap-3 text-[13.5px]"><span className="truncate">{a.question}</span><span className="text-[11.5px] text-ink-3 shrink-0">{a.mode === "llm" ? "synthèse IA" : "recherche"} · {ago(a.created_at)}</span></li>)}</ul>
-        </Section>
-      )}
+      <PageHeader eyebrow="Espace privé" title="Research" sub="Vos documents, votre journal et vos analyses. Isolés par compte au niveau de la base de données." />
+      <div className="flex gap-1 rule-b mb-8 overflow-x-auto scroll-thin" role="tablist">
+        {TABS.map(([id, label]) => (
+          <Link key={id} href={`/research?tab=${id}`} role="tab" aria-selected={tab === id} className={`shrink-0 h-10 px-3 text-[13.5px] border-b-2 -mb-px flex items-center ${tab === id ? "border-ink text-ink font-medium" : "border-transparent text-ink-2 hover:text-ink"}`}>
+            {label}
+          </Link>
+        ))}
+      </div>
+      {tab === "journal" ? <JournalTab userId={user.id} /> : tab === "analyses" ? <AnalysesTab userId={user.id} /> : <DocumentsTab userId={user.id} query={query} />}
     </div>
+  );
+}
+
+async function DocumentsTab({ userId, query }: { userId: string; query?: string }) {
+  const docs = await listDocuments(userId, { limit: 2000 });
+  const hits = query?.trim() ? await searchLibrary(userId, query, { limit: 30 }) : null;
+  const ids = [...new Set(docs.map((d) => d.companyId).filter((x): x is number => x != null))];
+  const companies = ids.length ? await q<{ id: number; ticker: string; name: string }>(`select id, ticker, name from companies where id = any($1::int[]) order by ticker`, [ids]) : [];
+  return (
+    <>
+      <Library docs={docs} hits={hits} q={query ?? ""} typeLabels={DOC_TYPE_LABELS} companies={companies} directUpload={storageKind() === "supabase"} />
+      <p className="mt-8 text-[12px] text-ink-3 max-w-3xl leading-relaxed">
+        Stockage : {storageKind() === "supabase" ? "bucket privé Supabase, accessible uniquement par votre compte" : "disque local de cette instance"}. Les documents ne sont transmis à un service d&apos;IA externe que si vous l&apos;autorisez dans Settings → Confidentialité. Pour analyser des tableaux sans aucun envoi au serveur, utilisez <Link href="/analytics" className="underline">Analytics</Link> (traitement 100 % dans le navigateur).
+      </p>
+    </>
+  );
+}
+
+async function JournalTab({ userId }: { userId: string }) {
+  const entries = await asUser(userId, (t) =>
+    t.query<JournalEntry>("select j.*, c.ticker from journal_entries j left join companies c on c.id = j.company_id where j.user_id = $1 order by j.created_at desc limit 500", [userId]),
+  );
+  return <JournalPanel companyId={null} entries={entries} showCompany />;
+}
+
+async function AnalysesTab({ userId }: { userId: string }) {
+  const rows = await asUser(userId, (t) =>
+    t.query<{ id: number; question: string; mode: string; created_at: string; scope: { ticker?: string; documentIds?: number[] } }>(
+      "select id, question, mode, created_at, scope from ai_answers where user_id = $1 order by created_at desc limit 100",
+      [userId],
+    ),
+  );
+  if (!rows.length) return <p className="text-[14px] text-ink-3">Aucune analyse enregistrée. Les questions posées à l&apos;assistant lorsque vous êtes connecté apparaissent ici.</p>;
+  return (
+    <ul>
+      {rows.map((r) => (
+        <li key={r.id} className="py-3 rule-b flex flex-col md:flex-row md:items-baseline gap-1 md:gap-4">
+          <span className="flex-1 text-[14px]">{r.question}</span>
+          <span className="text-[12px] text-ink-3 shrink-0">
+            {r.scope?.ticker ? `${r.scope.ticker} · ` : ""}
+            {r.scope?.documentIds?.length ? `${r.scope.documentIds.length} document(s) · ` : ""}
+            {r.mode === "llm" ? "synthèse IA" : "recherche déterministe"} · {ago(r.created_at)}
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }

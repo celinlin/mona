@@ -1,15 +1,37 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
-import { userCount } from "@/lib/server/auth";
+import { authMode, currentUser, localUserCount } from "@/lib/server/auth";
 import { loginAction } from "../auth-actions";
 import { AuthForm } from "../AuthForm";
 import { AuthShell } from "../AuthShell";
+import { GoogleButton } from "../GoogleButton";
 
 export const dynamic = "force-dynamic";
-export default function Login() {
-  if (userCount() === 0) redirect("/setup");
+export const metadata = { title: "Connexion" };
+
+export default async function Login({ searchParams }: { searchParams: Promise<{ next?: string; error?: string }> }) {
+  const { next = "/", error } = await searchParams;
+  const safe = next.startsWith("/") && !next.startsWith("//") ? next : "/";
+  if (await currentUser()) redirect(safe);
+  const mode = authMode();
+  if (mode === "local" && (await localUserCount()) === 0) redirect("/setup");
   return (
-    <AuthShell title="Bon retour" subtitle="Connectez-vous à votre espace de recherche.">
-      <AuthForm action={loginAction} mode="login" />
+    <AuthShell title="Connexion" subtitle="Accédez à votre espace de recherche privé.">
+      {error && <p role="alert" className="text-[13px] text-down mb-4">{error}</p>}
+      {mode === "supabase" && <GoogleButton url={process.env.NEXT_PUBLIC_SUPABASE_URL!} anonKey={process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!} next={safe} />}
+      {mode === "supabase" && <p className="text-[12px] text-ink-3 mt-4 leading-relaxed">mona. demande uniquement votre identité Google (nom, adresse e-mail). Aucun accès à Gmail, Drive ou vos contacts.</p>}
+      {mode === "local" && (
+        <>
+          <p className="text-[12.5px] text-ink-3 mb-4">Instance locale (Supabase non configuré) : compte local protégé par mot de passe.</p>
+          <AuthForm action={loginAction} mode="login" next={safe} />
+        </>
+      )}
+      {mode === "none" && (
+        <p className="text-[14px] text-ink-2 leading-relaxed">
+          La connexion n&apos;est pas configurée sur cette instance. Renseignez NEXT_PUBLIC_SUPABASE_URL et NEXT_PUBLIC_SUPABASE_ANON_KEY (voir README). Les pages publiques restent accessibles.
+        </p>
+      )}
+      <Link href="/" className="block mt-8 text-[13px] text-ink-3 hover:text-ink">← Retour à Today</Link>
     </AuthShell>
   );
 }

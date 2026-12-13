@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- TEST FIXTURE ONLY: fake RSS 2.0 feed, example.com URLs, never used in production. -->
+<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>Example Wire (test fixture)</title>
+    <link>https://news.example.com/</link>
+    <description>Fake feed for unit tests</description>
+    <language>en-us</language>
+    <item>
+      <title><![CDATA[Example Corp &amp; Partners report <b>record</b> quarterly profit]]></title>
+      <link>https://news.example.com/markets/example-corp-profit?utm_source=rss&amp;utm_medium=feed&amp;id=42&amp;mod=rss_markets#comments</link>
+      <guid isPermaLink="false">ex-0001</guid>
+      <pubDate>Fri, 11 Dec 2026 14:00:00 -0500</pubDate>
+      <dc:creator>Jane Tester</dc:creator>
+      <category>Markets</category>
+      <category><![CDATA[Earnings]]></category>
+      <description><![CDATA[<p>Example Corp said net income rose&nbsp;12% &mdash; its <a href="https://news.example.com/x">best</a> quarter.</p><script>alert(1)</script><p>Shares were up &#8220;sharply&#8221;.</p>]]></description>
+    </item>
+    <item>
+      <title>Undated test headline about the euro area economy</title>
+      <link>https://news.example.com/economy/undated-item</link>
+      <description>Escaped &lt;em&gt;HTML&lt;/em&gt; &amp;amp; double-encoded &amp;#039;quotes&amp;#039;.</description>
+    </item>
+    <item>
+      <title>Item without any link</title>
+      <guid isPermaLink="false">ex-0003</guid>
+      <pubDate>Fri, 11 Dec 2026 10:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <link>https://news.example.com/no-title</link>
+      <description>This item has a link but no title.</description>
+    </item>
+    <item>
+      <title>Permalink guid used as link</title>
+      <guid>https://news.example.com/permalink-guid?at_medium=RSS&amp;at_campaign=rss</guid>
+      <pubDate>Thu, 10 Dec 2026 08:30:00 GMT</pubDate>
+      <author>desk@example.com (Example Desk)</author>
+    </item>
+    <item>
+      <title>Item with a long description</title>
+      <link>https://news.example.com/long</link>
+      <pubDate>2026-12-12 11:00:00.0</pubDate>
+      <description>Lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident sunt in culpa qui officia deserunt mollit anim id est laborum. Sed ut perspiciatis unde omnis iste natus error sit voluptatem accusantium doloremque laudantium totam rem aperiam.</description>
+    </item>
+    <item>
+      <title>Item with a javascript link</title>
+      <link>javascript:alert(1)</link>
+    </item>
+    <item>
+      <title>Item with an unparseable date</title>
+      <link>https://news.example.com/bad-date</link>
+      <pubDate>sometime last week</pubDate>
+      <description>Item with an unparseable date</description>
+    </item>
+  </channel>
+</rss>

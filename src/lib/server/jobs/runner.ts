@@ -1,117 +1,196 @@
 import "server-only";
-import { db, nowIso } from "../db";
-import { syncMacro, syncMarketQuotes } from "../providers/market";
-import { syncCompanyFacts, syncCompanyProfile, syncTickerDirectory } from "../providers/sec";
-import { checkWatchlistAlerts } from "../alerts";
-import { generateBriefsForAllUsers } from "../brief";
+import { one, q } from "../db";
 
-export type JobId = "market_quotes" | "macro" | "sec_directory" | "watchlist_filings" | "watchlist_facts" | "documents" | "daily_brief";
+/**
+ * Scheduled jobs. One planner only: GitHub Actions (.github/workflows/ingest.yml) calls
+ * `npm run job -- <id>` on its own runners against the production database, so mona keeps
+ * refreshing when no computer is on. In local self-hosted mode the in-process scheduler below
+ * runs the same jobs. Jobs are idempotent (upserts + dedupe keys), log every run in sync_runs,
+ * skip if the same job is already running (DB lock), and store checkpoints for long batches.
+ */
+export type JobId =
+  | "market_quotes"
+  | "macro"
+  | "news"
+  | "sec_directory"
+  | "watchlist_filings"
+  | "watchlist_facts"
+  | "screener"
+  | "documents"
+  | "daily_brief"
+  | "data_quality";
 
-export const JOBS: Record<JobId, { label: string; provider: string; everyMinutes: number; atParis?: string; describe: string }> = {
-  market_quotes: { label: "Cours de marché", provider: "yahoo", everyMinutes: 15, describe: "Indices, matières premières, cryptoactifs (différé)." },
-  macro: { label: "Taux, inflation, devises", provider: "fred+ecb", everyMinutes: 180, describe: "FRED et BCE : rendements, taux directeurs, CPI/HICP, taux de change de référence." },
-  sec_directory: { label: "Annuaire des émetteurs SEC", provider: "sec", everyMinutes: 7 * 24 * 60, describe: "Liste des tickers et CIK." },
-  watchlist_filings: { label: "Nouvelles publications (watchlist)", provider: "sec", everyMinutes: 60, describe: "Détecte les 10-K, 10-Q, 20-F, 6-K, 8-K des sociétés suivies et prépare les alertes." },
-  watchlist_facts: { label: "Données financières (watchlist)", provider: "sec", everyMinutes: 12 * 60, describe: "Recharge les faits XBRL et recalcule les métriques ; alertes de variation." },
-  documents: { label: "File de traitement des documents", provider: "local", everyMinutes: 1, describe: "Analyse des documents importés en attente." },
-  daily_brief: { label: "Briefing quotidien", provider: "local", everyMinutes: 24 * 60, atParis: "07:00", describe: "Génère le briefing à partir des données vérifiées." },
+export type JobDef = { label: string; provider: string; cron: string; describe: string; manualMinIntervalMin: number; maxMinutes: number };
+
+/** Cron expressions are UTC and mirror .github/workflows/ingest.yml (kept in sync by tests). */
+export const JOBS: Record<JobId, JobDef> = {
+  news: { label: "Actualités", provider: "news", cron: "17 */3 * * *", describe: "Flux RSS d'institutions et de médias : requêtes conditionnelles, déduplication, regroupement par sujet.", manualMinIntervalMin: 15, maxMinutes: 10 },
+  market_quotes: { label: "Cours de marché", provider: "yahoo", cron: "17 */3 * * *", describe: "Indices, matières premières, cryptoactifs, secteurs (différé) + contrôle des valeurs atypiques.", manualMinIntervalMin: 10, maxMinutes: 10 },
+  macro: { label: "Taux, inflation, devises", provider: "fred+ecb+bls+nyfed", cron: "41 5,17 * * *", describe: "BCE, FRED (relais BLS / Fed de New York) ; recoupement EUR/USD et Treasury 10 ans.", manualMinIntervalMin: 30, maxMinutes: 10 },
+  sec_directory: { label: "Annuaire des émetteurs SEC", provider: "sec", cron: "23 4 * * 1", describe: "Tickers et CIK ; détection des changements de ticker.", manualMinIntervalMin: 720, maxMinutes: 10 },
+  watchlist_filings: { label: "Publications des sociétés suivies", provider: "sec", cron: "47 */6 * * *", describe: "10-K, 10-Q, 20-F, 6-K, 8-K des sociétés suivies ; préparation des alertes.", manualMinIntervalMin: 15, maxMinutes: 15 },
+  watchlist_facts: { label: "Données financières des sociétés suivies", provider: "sec", cron: "53 6 * * *", describe: "Faits XBRL, recalcul des indicateurs, alertes de variation et de critères.", manualMinIntervalMin: 60, maxMinutes: 20 },
+  screener: { label: "Univers du screener", provider: "sec", cron: "11 3 * * 0", describe: "Frames XBRL SEC (toutes sociétés) : indicateurs de l'univers filtrable.", manualMinIntervalMin: 1440, maxMinutes: 30 },
+  documents: { label: "Traitement des documents", provider: "local", cron: "7 */2 * * *", describe: "Documents importés en attente d'analyse.", manualMinIntervalMin: 1, maxMinutes: 15 },
+  daily_brief: { label: "Briefing quotidien", provider: "local", cron: "5 5 * * *", describe: "Synthèse du matin à partir des données vérifiées.", manualMinIntervalMin: 10, maxMinutes: 5 },
+  data_quality: { label: "Contrôle des données", provider: "local", cron: "29 6 * * *", describe: "Fraîcheur, provenance, contradictions, purge des données brutes anciennes.", manualMinIntervalMin: 30, maxMinutes: 5 },
 };
 
-const running = new Set<JobId>();
+export type JobResult = { status: "ok" | "partial" | "error" | "skipped"; message: string; items?: number; rejected?: number };
 
-export async function runJob(job: JobId): Promise<{ status: string; message: string }> {
-  if (running.has(job)) return { status: "skipped", message: "Déjà en cours" };
-  running.add(job);
-  const d = db();
-  const id = Number(
-    d.prepare("INSERT INTO sync_runs (job, provider, status, started_at) VALUES (?,?,?,?)").run(job, JOBS[job].provider, "running", nowIso()).lastInsertRowid,
-  );
-  let status = "ok";
-  let message = "";
-  let items = 0;
-  try {
-    switch (job) {
-      case "market_quotes": {
-        const r = await syncMarketQuotes();
-        items = r.ok;
-        status = r.errors.length ? (r.ok ? "partial" : "error") : "ok";
-        message = r.errors.slice(0, 6).join(" · ");
-        break;
-      }
-      case "macro": {
-        const r = await syncMacro();
-        items = r.ok;
-        status = r.errors.length ? (r.ok ? "partial" : "error") : "ok";
-        message = r.errors.slice(0, 6).join(" · ");
-        break;
-      }
-      case "sec_directory":
-        items = await syncTickerDirectory();
-        break;
-      case "watchlist_filings": {
-        const cos = d.prepare("SELECT DISTINCT c.id, c.cik FROM watchlist_items w JOIN companies c ON c.id = w.company_id").all() as { id: number; cik: string }[];
-        const errs: string[] = [];
-        for (const c of cos) {
-          try {
-            await syncCompanyProfile(c.cik);
-            items++;
-          } catch (e) {
-            errs.push((e as Error).message);
-          }
-        }
-        items = checkWatchlistAlerts("filings") + 0 * items;
-        status = errs.length ? "partial" : "ok";
-        message = errs.slice(0, 4).join(" · ") || `${cos.length} sociétés vérifiées`;
-        break;
-      }
-      case "watchlist_facts": {
-        const cos = d.prepare("SELECT DISTINCT c.id FROM watchlist_items w JOIN companies c ON c.id = w.company_id").all() as { id: number }[];
-        const errs: string[] = [];
-        for (const c of cos) {
-          try {
-            items += await syncCompanyFacts(c.id);
-          } catch (e) {
-            errs.push((e as Error).message);
-          }
-        }
-        checkWatchlistAlerts("facts");
-        status = errs.length ? "partial" : "ok";
-        message = errs.slice(0, 4).join(" · ") || `${cos.length} sociétés recalculées`;
-        break;
-      }
-      case "documents": {
-        const { processQueue } = await import("../documents/store");
-        items = (await processQueue(5)) as unknown as number;
-        break;
-      }
-      case "daily_brief":
-        items = await generateBriefsForAllUsers();
-        break;
+async function execute(job: JobId, runId: number): Promise<JobResult> {
+  switch (job) {
+    case "market_quotes": {
+      const { syncMarketQuotes } = await import("../providers/market");
+      const r = await syncMarketQuotes();
+      return { status: r.errors.length ? (r.ok ? "partial" : "error") : "ok", message: r.errors.slice(0, 6).join(" · "), items: r.ok, rejected: r.rejected };
     }
-  } catch (e) {
-    status = "error";
-    message = (e as Error).message;
-  } finally {
-    running.delete(job);
-    d.prepare("UPDATE sync_runs SET status=?, finished_at=?, items=?, message=? WHERE id=?").run(status, nowIso(), items ?? 0, message || null, id);
+    case "macro": {
+      const { syncMacro } = await import("../providers/market");
+      const r = await syncMacro();
+      return { status: r.errors.length ? (r.ok ? "partial" : "error") : "ok", message: r.errors.slice(0, 6).join(" · "), items: r.ok, rejected: r.rejected };
+    }
+    case "news": {
+      const { ingestNews } = await import("../news/ingest");
+      return ingestNews();
+    }
+    case "sec_directory": {
+      const { syncTickerDirectory } = await import("../providers/sec");
+      return { status: "ok", message: "", items: await syncTickerDirectory() };
+    }
+    case "watchlist_filings": {
+      const { syncCompanyProfile } = await import("../providers/sec");
+      const { checkWatchlistAlerts } = await import("../alerts");
+      const cos = await q<{ id: number; cik: string }>("select distinct c.id, c.cik from watchlist_items w join companies c on c.id = w.company_id");
+      const errs: string[] = [];
+      for (const c of cos) {
+        try {
+          await syncCompanyProfile(c.cik);
+        } catch (e) {
+          errs.push((e as Error).message);
+        }
+      }
+      const alerts = await checkWatchlistAlerts("filings");
+      return { status: errs.length ? (errs.length < cos.length ? "partial" : "error") : "ok", message: errs.slice(0, 4).join(" · ") || `${cos.length} sociétés vérifiées, ${alerts} alerte(s)`, items: cos.length };
+    }
+    case "watchlist_facts": {
+      const { syncCompanyFacts } = await import("../providers/sec");
+      const { checkWatchlistAlerts } = await import("../alerts");
+      const cos = await q<{ id: number }>("select distinct c.id from watchlist_items w join companies c on c.id = w.company_id order by c.id");
+      // checkpoint: resume after the last company processed by an interrupted run
+      const prev = await one<{ checkpoint: { lastId?: number } | null; status: string }>(
+        "select checkpoint, status from sync_runs where job = 'watchlist_facts' and id < $1 order by id desc limit 1",
+        [runId],
+      );
+      const resumeAfter = prev && prev.status === "error" && prev.checkpoint?.lastId ? prev.checkpoint.lastId : 0;
+      const errs: string[] = [];
+      let items = 0;
+      for (const c of cos.filter((x) => x.id > resumeAfter)) {
+        try {
+          items += await syncCompanyFacts(c.id);
+        } catch (e) {
+          errs.push((e as Error).message);
+        }
+        await q("update sync_runs set checkpoint = $1::jsonb where id = $2", [JSON.stringify({ lastId: c.id }), runId]);
+      }
+      await checkWatchlistAlerts("facts");
+      return { status: errs.length ? "partial" : "ok", message: errs.slice(0, 4).join(" · ") || `${cos.length} sociétés recalculées${resumeAfter ? " (reprise après interruption)" : ""}`, items };
+    }
+    case "screener": {
+      const { refreshScreener } = await import("../screener/ingest");
+      return refreshScreener();
+    }
+    case "documents": {
+      const { processQueue } = await import("../documents/store");
+      const n = await processQueue(10);
+      return { status: "ok", message: `${n} document(s) traité(s)`, items: n };
+    }
+    case "daily_brief": {
+      const { generateBriefSnapshot } = await import("../brief");
+      return { status: "ok", message: "", items: await generateBriefSnapshot() };
+    }
+    case "data_quality": {
+      const { runDataQuality } = await import("../verify/quality");
+      return runDataQuality();
+    }
   }
-  return { status, message };
 }
 
-export function lastRuns() {
-  return db()
-    .prepare(
-      `SELECT r.* FROM sync_runs r JOIN (SELECT job, MAX(id) id FROM sync_runs GROUP BY job) m ON m.id = r.id ORDER BY r.job`,
-    )
-    .all() as { id: number; job: JobId; provider: string; status: string; started_at: string; finished_at: string | null; items: number; message: string | null }[];
+/**
+ * Runs one job with a database lock (no two concurrent runs of the same job, across processes).
+ * `trigger` = schedule | manual | read. Manual triggers are rate-limited per job.
+ */
+export async function runJob(job: JobId, trigger: "schedule" | "manual" | "read" = "schedule"): Promise<JobResult> {
+  const def = JOBS[job];
+  const running = await one<{ id: number }>(
+    `select id from sync_runs where job = $1 and status = 'running' and started_at > now() - ($2 || ' minutes')::interval order by id desc limit 1`,
+    [job, String(def.maxMinutes)],
+  );
+  if (running) return { status: "skipped", message: "Déjà en cours" };
+  if (trigger === "manual") {
+    const last = await one<{ started_at: string }>("select started_at from sync_runs where job = $1 and trigger = 'manual' order by id desc limit 1", [job]);
+    if (last && Date.now() - Date.parse(last.started_at) < def.manualMinIntervalMin * 60e3) {
+      const wait = Math.ceil((def.manualMinIntervalMin * 60e3 - (Date.now() - Date.parse(last.started_at))) / 60e3);
+      return { status: "skipped", message: `Limite de fréquence : réessayez dans ${wait} min (respect des quotas des fournisseurs).` };
+    }
+  }
+  // stale "running" rows (crashed process) are closed before starting
+  await q(`update sync_runs set status = 'error', finished_at = now(), message = 'Interrompu (délai dépassé)' where job = $1 and status = 'running'`, [job]);
+  const row = await one<{ id: number }>("insert into sync_runs (job, provider, trigger, status, started_at) values ($1,$2,$3,'running', now()) returning id", [job, def.provider, trigger]);
+  const id = row!.id;
+  let result: JobResult;
+  try {
+    result = await execute(job, id);
+  } catch (e) {
+    result = { status: "error", message: (e as Error).message.slice(0, 500) };
+  }
+  await q("update sync_runs set status = $1, finished_at = now(), items = $2, rejected = $3, message = $4 where id = $5", [
+    result.status,
+    result.items ?? 0,
+    result.rejected ?? 0,
+    result.message || null,
+    id,
+  ]);
+  return result;
 }
 
-export function lastSuccess(job: JobId): string | null {
-  const r = db().prepare("SELECT finished_at FROM sync_runs WHERE job=? AND status IN ('ok','partial') ORDER BY id DESC LIMIT 1").get(job) as { finished_at: string } | undefined;
+export type RunRow = { id: number; job: JobId; provider: string; trigger: string; status: string; started_at: string; finished_at: string | null; items: number; rejected: number; message: string | null };
+
+export async function lastRuns(): Promise<RunRow[]> {
+  return q<RunRow>(`select distinct on (job) * from sync_runs order by job, id desc`);
+}
+export async function runHistory(limit = 60): Promise<RunRow[]> {
+  return q<RunRow>("select * from sync_runs order by id desc limit $1", [limit]);
+}
+export async function lastSuccess(job: JobId): Promise<string | null> {
+  const r = await one<{ finished_at: string }>("select finished_at from sync_runs where job = $1 and status in ('ok','partial') order by id desc limit 1", [job]);
   return r?.finished_at ?? null;
 }
 
-/** Paris wall-clock HH:MM */
+// ───────────────────────── minimal cron (UTC) for "next run" display and the local scheduler ─────────────────────────
+function field(spec: string, min: number, max: number): number[] {
+  const out = new Set<number>();
+  for (const part of spec.split(",")) {
+    const [range, stepS] = part.split("/");
+    const step = stepS ? Number(stepS) : 1;
+    const [a, b] = range === "*" ? [min, max] : range.includes("-") ? range.split("-").map(Number) : [Number(range), stepS ? max : Number(range)];
+    for (let v = a; v <= b; v += step) out.add(v);
+  }
+  return [...out].sort((x, y) => x - y);
+}
+export function nextRun(cron: string, from = new Date()): Date {
+  const [mi, ho, dom, mo, dow] = cron.split(/\s+/);
+  const M = field(mi, 0, 59), H = field(ho, 0, 23), D = field(dom, 1, 31), MO = field(mo, 1, 12), W = field(dow, 0, 6);
+  const t = new Date(from.getTime());
+  t.setUTCSeconds(0, 0);
+  t.setUTCMinutes(t.getUTCMinutes() + 1);
+  for (let i = 0; i < 60 * 24 * 370; i++) {
+    if (M.includes(t.getUTCMinutes()) && H.includes(t.getUTCHours()) && D.includes(t.getUTCDate()) && MO.includes(t.getUTCMonth() + 1) && W.includes(t.getUTCDay())) return t;
+    t.setUTCMinutes(t.getUTCMinutes() + 1);
+  }
+  return t;
+}
+
 export function parisTime(d = new Date()) {
   return new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit", hour12: false }).format(d);
 }
@@ -121,54 +200,25 @@ export function parisDate(d = new Date()) {
 
 declare global {
    
-  var __monarchScheduler: NodeJS.Timeout | undefined;
-}
-
-/** In-process scheduler (started from instrumentation.ts). Ticks every minute. */
-export function startScheduler() {
-  if (globalThis.__monarchScheduler || process.env.MONARCH_SCHEDULER === "off") return;
-  const tick = async () => {
-    for (const [job, cfg] of Object.entries(JOBS) as [JobId, (typeof JOBS)[JobId]][]) {
-      const last = db().prepare("SELECT started_at FROM sync_runs WHERE job=? ORDER BY id DESC LIMIT 1").get(job) as { started_at: string } | undefined;
-      const lastAt = last ? Date.parse(last.started_at) : 0;
-      let due: boolean;
-      if (cfg.atParis) {
-        const today = parisDate();
-        due = parisTime() >= cfg.atParis && (!last || parisDate(new Date(lastAt)) !== today);
-      } else due = Date.now() - lastAt >= cfg.everyMinutes * 60e3;
-      if (job === "documents") {
-        const n = (db().prepare("SELECT COUNT(*) n FROM documents WHERE status='queued'").get() as { n: number }).n;
-        if (!n) continue;
-      }
-      if (job === "watchlist_filings" || job === "watchlist_facts") {
-        const n = (db().prepare("SELECT COUNT(*) n FROM watchlist_items").get() as { n: number }).n;
-        if (!n) continue;
-      }
-      if (due) await runJob(job).catch(() => undefined);
-    }
-  };
-  globalThis.__monarchScheduler = setInterval(() => void tick(), 60e3);
-  setTimeout(() => void tick(), 3000);
+  var __monaScheduler: NodeJS.Timeout | undefined;
 }
 
 /**
- * Serverless / public-demo mode has no long-lived scheduler: refresh on read
- * when data is missing or stale (quotes > 20 min, macro > 6 h).
+ * In-process scheduler for self-hosted local mode only. Disabled on Vercel and whenever
+ * MONA_SCHEDULER=off (production uses GitHub Actions — never two planners for the same jobs).
  */
-export async function ensureFreshData(opts: { background?: boolean } = {}) {
-  const hasQuotes = (db().prepare("SELECT COUNT(*) n FROM market_quotes").get() as { n: number }).n > 0;
-  if (opts.background && hasQuotes) {
-    // render immediately with the stored data; refresh after the response is sent
-    const { after } = await import("next/server");
-    after(() => ensureFreshData());
-    return;
-  }
-  const age = (job: JobId) => {
-    const t = lastSuccess(job);
-    return t ? Date.now() - Date.parse(t) : Infinity;
+export function startScheduler() {
+  if (globalThis.__monaScheduler || process.env.VERCEL || process.env.MONA_SCHEDULER === "off" || process.env.DATABASE_URL) return;
+  const tick = async () => {
+    for (const [job, cfg] of Object.entries(JOBS) as [JobId, JobDef][]) {
+      const last = await one<{ started_at: string }>("select started_at from sync_runs where job = $1 order by id desc limit 1", [job]);
+      const due = !last || nextRun(cfg.cron, new Date(last.started_at)).getTime() <= Date.now();
+      if (!due) continue;
+      if (job === "documents" && !(await one("select 1 from documents where status = 'queued' limit 1"))) continue;
+      if ((job === "watchlist_filings" || job === "watchlist_facts") && !(await one("select 1 from watchlist_items limit 1"))) continue;
+      await runJob(job).catch(() => undefined);
+    }
   };
-  const tasks: Promise<unknown>[] = [];
-  if (age("market_quotes") > 20 * 60e3) tasks.push(runJob("market_quotes"));
-  if (age("macro") > 6 * 3600e3) tasks.push(runJob("macro"));
-  await Promise.all(tasks);
+  globalThis.__monaScheduler = setInterval(() => void tick().catch(() => undefined), 60e3);
+  setTimeout(() => void tick().catch(() => undefined), 5000);
 }

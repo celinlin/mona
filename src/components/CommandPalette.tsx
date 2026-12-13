@@ -1,7 +1,7 @@
 "use client";
 import { Command } from "cmdk";
 import { useEffect, useRef, useState } from "react";
-import { Building2, FileText, Sparkles, CornerDownLeft } from "lucide-react";
+import { Building2, FileText, CornerDownLeft } from "lucide-react";
 import { NAV } from "./Shell";
 
 type Result = {
@@ -43,7 +43,7 @@ export function CommandPalette({ open, onClose, onAsk, navigate }: { open: boole
 
   return (
     <div className="fixed inset-0 z-[60] flex items-start justify-center pt-[12vh] px-4" role="dialog" aria-modal aria-label="Palette de commandes">
-      <div className="absolute inset-0 bg-black/25 backdrop-blur-[2px]" onClick={onClose} />
+      <div className="absolute inset-0 bg-black/25" onClick={onClose} />
       <Command label="Recherche globale" shouldFilter={false} className="relative w-full max-w-[620px] panel shadow-[var(--shadow)] overflow-hidden fade-in" onKeyDown={(e) => e.key === "Escape" && onClose()}>
         <Command.Input
           autoFocus
@@ -56,7 +56,7 @@ export function CommandPalette({ open, onClose, onAsk, navigate }: { open: boole
           {q.trim() && (
             <Command.Group heading={<span className="eyebrow px-2">Assistant</span>}>
               <Command.Item value={`ask:${q}`} onSelect={() => onAsk(q)} className={item}>
-                <Sparkles size={16} className="text-accent" />
+                <span className="text-[11px] font-semibold text-ink-3 w-4">?</span>
                 <span className="flex-1 truncate">{looksLikeQuestion ? q : `Analyser « ${q} »`}</span>
                 <CornerDownLeft size={14} className="text-ink-3" />
               </Command.Item>
@@ -77,7 +77,7 @@ export function CommandPalette({ open, onClose, onAsk, navigate }: { open: boole
           {res.documents.length > 0 && (
             <Command.Group heading={<span className="eyebrow px-2">Documents</span>}>
               {res.documents.map((d) => (
-                <Command.Item key={d.id} value={`doc:${d.id}`} onSelect={() => navigate(`/documents/${d.id}`)} className={item}>
+                <Command.Item key={d.id} value={`doc:${d.id}`} onSelect={() => navigate(`/research/documents/${d.id}`)} className={item}>
                   <FileText size={16} />
                   <span className="flex-1 truncate">{d.filename}</span>
                   <span className="text-[12px] text-ink-3">{[d.issuer, d.fiscal_year].filter(Boolean).join(" · ")}</span>
@@ -86,12 +86,12 @@ export function CommandPalette({ open, onClose, onAsk, navigate }: { open: boole
             </Command.Group>
           )}
           <Command.Group heading={<span className="eyebrow px-2">Aller à</span>}>
-            {NAV.filter((n) => !q || n.fr.toLowerCase().includes(q.toLowerCase()) || n.label.toLowerCase().includes(q.toLowerCase())).map((n) => {
+            {NAV.filter((n) => !q || n.hint.toLowerCase().includes(q.toLowerCase()) || n.label.toLowerCase().includes(q.toLowerCase())).map((n) => {
               const Icon = n.icon;
               return (
                 <Command.Item key={n.href} value={`nav:${n.href}`} onSelect={() => navigate(n.href)} className={item}>
                   <Icon size={16} />
-                  <span className="flex-1">{n.fr}</span>
+                  <span className="flex-1">{n.label}</span>
                 </Command.Item>
               );
             })}

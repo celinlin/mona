@@ -3,7 +3,8 @@ import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { betaZodTool } from "@anthropic-ai/sdk/helpers/beta/zod";
-import { db, nowIso } from "../db";
+import { asUser, placeholders } from "../db";
+import { getSetting } from "../auth";
 import type { Answer, AnswerBlock, AssistantMode, SourceRef } from "@/lib/ai-types";
 import { Sources, companyEvidence, detectCompanies, KEY_METRICS, metricKind, metricLabel, value, yearWindow, type CompanyEvidence } from "./context";
 import { DERIVED_BY_KEY, F, latest } from "../fundamentals/metrics";
@@ -14,7 +15,7 @@ import { searchChunks } from "../documents/search";
 import { flagSuspiciousInstructions } from "../documents/analyze";
 import { expandQuery } from "./query";
 
-export type AskInput = { userId: number; question: string; mode?: AssistantMode; ticker?: string; documentIds?: number[] };
+export type AskInput = { userId: string | null; question: string; mode?: AssistantMode; ticker?: string; documentIds?: number[] };
 
 // ───────────────────────── intent ─────────────────────────
 export function detectIntent(q: string, mode?: AssistantMode): AssistantMode {
@@ -73,7 +74,7 @@ function companyBlocks(ev: CompanyEvidence, q: string, intent: AssistantMode, sr
     text: `${c.name} (${c.ticker}) — données publiées dans les dépôts SEC (XBRL ${c.taxonomy === "ifrs-full" ? "IFRS" : "US GAAP"}), exercices ${first} à ${last}, en ${cur}. Exercice clos le ${c.fiscal_year_end ? `${c.fiscal_year_end.slice(2)}/${c.fiscal_year_end.slice(0, 2)}` : "?"}.`,
     cites: [...cites].slice(0, 3),
   });
-  blocks.push({ type: "table", title: `Indicateurs clés ${first}–${last}`, columns: ["Indicateur", ...periods], rows, cites: [...cites], note: "Valeurs publiées (SEC XBRL) et ratios calculés par le moteur MONARCH. « — » = donnée non publiée sous un concept reconnu." });
+  blocks.push({ type: "table", title: `Indicateurs clés ${first}–${last}`, columns: ["Indicateur", ...periods], rows, cites: [...cites], note: "Valeurs publiées (SEC XBRL) et ratios calculés par le moteur de calcul mona.. « — » = donnée non publiée sous un concept reconnu." });
 
   // Calculations
   const rev0 = value(s, "revenue", first)?.value;
@@ -200,7 +201,7 @@ function compareBlocks(evs: CompanyEvidence[], q: string): { blocks: AnswerBlock
       return cg != null ? `${fmt(cg, "pct")} (${e.periods[0]}→${e.periods.at(-1)})` : "—";
     }),
   ]);
-  blocks.push({ type: "text", role: "fact", text: `Comparaison sur le dernier exercice publié de chaque société (données SEC XBRL, ratios calculés par MONARCH).`, cites: [...cites].slice(0, 4) });
+  blocks.push({ type: "text", role: "fact", text: `Comparaison sur le dernier exercice publié de chaque société (données SEC XBRL, ratios calculés par mona.).`, cites: [...cites].slice(0, 4) });
   blocks.push({ type: "table", title: "Comparaison normalisée", columns: cols, rows, cites: [...cites], note: "n. p. = non pertinent pour le secteur. Montants dans la devise de publication de chaque société." });
   const longest = evs.reduce((a, e) => Math.max(a, e.periods.length), 0);
   const years = Array.from({ length: longest }, (_, i) => i);
@@ -242,22 +243,22 @@ function compareBlocks(evs: CompanyEvidence[], q: string): { blocks: AnswerBlock
 
 type DocFigure = { metric: string; label: string; value: number; rawText?: string; unit?: string | null; scale?: string | null; currency?: string | null; period?: string | null; page: number; uncertain?: boolean };
 
-function documentBlocks(userId: number, q: string, documentIds: number[] | undefined, src: Sources) {
+async function documentBlocks(userId: string, q: string, documentIds: number[] | undefined, src: Sources) {
   const blocks: AnswerBlock[] = [];
   const warnings: string[] = [];
-  const hits = searchChunks(userId, expandQuery(q), { documentIds, limit: 10 });
+  const hits = await searchChunks(userId, expandQuery(q), { documentIds, limit: 10 });
   const docs = documentIds?.length
-    ? (db().prepare(`SELECT id, filename, issuer, fiscal_year, doc_type, metrics, units, currency FROM documents WHERE user_id = ? AND id IN (${documentIds.map(() => "?").join(",")})`).all(userId, ...documentIds) as { id: number; filename: string; issuer: string | null; fiscal_year: number | null; doc_type: string | null; metrics: string | null; units: string | null; currency: string | null }[])
+    ? await asUser(userId, (t) => t.query<{ id: number; filename: string; issuer: string | null; fiscal_year: number | null; doc_type: string | null; metrics: unknown; units: string | null; currency: string | null }>(`select id, filename, issuer, fiscal_year, doc_type, metrics, units, currency from documents where user_id = $1 and id in (${placeholders(documentIds.length, 2)})`, [userId, ...documentIds]))
     : [];
   // Key figures across selected documents, aligned by fiscal year
   const wanted = metricsFor(q).filter((k) => !DERIVED_BY_KEY[k] || ["net_debt", "fcf", "total_debt"].includes(k));
   if (docs.length && wanted.length) {
     const byMetric = new Map<string, { year: string; value: number; doc: (typeof docs)[0]; fig: DocFigure; sid: number }[]>();
     for (const d of docs) {
-      const figs = (d.metrics ? JSON.parse(d.metrics) : []) as DocFigure[];
+      const figs = (d.metrics ? (typeof d.metrics === "string" ? JSON.parse(d.metrics) : d.metrics) : []) as DocFigure[];
       for (const f of figs) {
         if (!wanted.includes(f.metric)) continue;
-        const sid = src.add(`doc:${d.id}:${f.page}`, { kind: "document", label: `${d.filename} — p. ${f.page}`, href: `/documents/${d.id}?page=${f.page}`, documentId: d.id, page: f.page, excerpt: f.rawText });
+        const sid = src.add(`doc:${d.id}:${f.page}`, { kind: "document", label: `${d.filename} — p. ${f.page}`, href: `/research/documents/${d.id}?page=${f.page}`, documentId: d.id, page: f.page, excerpt: f.rawText });
         src.note(f.value);
         const year = f.period ?? (d.fiscal_year ? String(d.fiscal_year) : "?");
         (byMetric.get(f.metric) ?? byMetric.set(f.metric, []).get(f.metric)!).push({ year, value: f.value, doc: d, fig: f, sid });
@@ -288,7 +289,7 @@ function documentBlocks(userId: number, q: string, documentIds: number[] | undef
   }
   if (hits.length) {
     const passages = hits.slice(0, 6).map((h) => {
-      const sid = src.add(`doc:${h.documentId}:${h.page}`, { kind: "document", label: `${h.filename} — p. ${h.page}`, href: `/documents/${h.documentId}?page=${h.page}&q=${encodeURIComponent(q.slice(0, 80))}`, documentId: h.documentId, page: h.page, excerpt: h.text.slice(0, 600) });
+      const sid = src.add(`doc:${h.documentId}:${h.page}`, { kind: "document", label: `${h.filename} — p. ${h.page}`, href: `/research/documents/${h.documentId}?page=${h.page}&q=${encodeURIComponent(q.slice(0, 80))}`, documentId: h.documentId, page: h.page, excerpt: h.text.slice(0, 600) });
       for (const m of h.text.match(/-?\d[\d\s.,]*\d|\d/g) ?? []) {
         const v = Number(m.replace(/\s/g, "").replace(/\.(?=\d{3}\b)/g, "").replace(",", "."));
         if (Number.isFinite(v)) src.note(v);
@@ -310,7 +311,7 @@ function explainBlocks(q: string): AnswerBlock[] {
   const s = q.toLowerCase();
   const hits = Object.values(DERIVED_BY_KEY).filter((d) => s.includes(d.label.toLowerCase()) || s.includes(d.key.replace(/_/g, " ")) || (d.key === "fcf" && /free cash/.test(s)) || (d.key === "roic" && /roic/.test(s)) || (d.key === "roe" && /\broe\b/.test(s)));
   return hits.slice(0, 3).flatMap((d) => [
-    { type: "text", role: "fact", text: `**${d.label}** — formule utilisée par MONARCH : ${d.formula}.\n${d.explain}`, cites: [] } as AnswerBlock,
+    { type: "text", role: "fact", text: `**${d.label}** — formule utilisée par mona. : ${d.formula}.\n${d.explain}`, cites: [] } as AnswerBlock,
   ]);
 }
 
@@ -354,8 +355,10 @@ export async function ask(input: AskInput): Promise<Answer> {
     warnings.push(...r.warnings);
   }
   let hitCount = 0;
-  if (wantsDocs) {
-    const r = documentBlocks(input.userId, q, input.documentIds, src);
+  if (wantsDocs && !input.userId) {
+    if (hasDocScope || !evs.length) warnings.push("Connectez-vous pour interroger vos documents privés.");
+  } else if (wantsDocs && input.userId) {
+    const r = await documentBlocks(input.userId, q, input.documentIds, src);
     blocks.push(...r.blocks);
     warnings.push(...r.warnings);
     hitCount = r.hitCount;
@@ -365,7 +368,7 @@ export async function ask(input: AskInput): Promise<Answer> {
     blocks.push({ type: "text", role: "assumption", text: "Mode Challenge : liste des points à vérifier pour invalider la thèse — croissance non durable (TCAM vs dernière année), marges au plus haut du cycle, conversion en cash faible, hausse de l'endettement, dépendance à un client/segment, chiffres révisés, risques nouveaux dans le dernier rapport. Les éléments chiffrés ci-dessus permettent de tester les quatre premiers ; les suivants exigent les documents.", cites: [] });
   }
   if (intent === "model") {
-    warnings.push("La construction de scénarios et de DCF (Valuation Studio) est prévue en phase 3 ; seule la base historique est fournie ici.");
+    warnings.push("Pour une projection chiffrée, utilisez Analytics → Projection : les hypothèses y sont explicites et les calculs déterministes. L'assistant ne produit pas d'objectif de cours ni de valorisation.");
   }
   if (!blocks.length) blocks.push({ type: "text", role: "uncertainty", text: "Je n'ai identifié ni société couverte ni document pertinent pour cette question. Précisez un ticker (ex. MSFT, ASML) ou sélectionnez des documents.", cites: [] });
 
@@ -386,19 +389,42 @@ export async function ask(input: AskInput): Promise<Answer> {
     entities: { tickers: evs.map((e) => e.company.ticker), documentIds: input.documentIds ?? [] },
   };
 
-  if (process.env.ANTHROPIC_API_KEY && (evs.length || hitCount)) {
-    try {
-      answer = await llmAnswer(answer, src, input);
-    } catch (e) {
-      answer.warnings.push(`Synthèse IA indisponible (${(e as Error).message}) — réponse en mode recherche.`);
+  const userAi = input.userId ? await getSetting<boolean>(input.userId, "ai_enabled", true) : true;
+  const aiEnabled = !!process.env.ANTHROPIC_API_KEY && process.env.MONA_AI !== "off" && userAi;
+  // Privacy: private document passages are sent to the external AI provider only with explicit consent.
+  const docConsent = input.userId ? await getSetting<boolean>(input.userId, "ai_send_documents", false) : false;
+  const privateDocsInvolved = hitCount > 0;
+  if (aiEnabled && (evs.length || hitCount)) {
+    if (privateDocsInvolved && !docConsent) {
+      answer.warnings.unshift(
+        "Vos documents n'ont pas été transmis au service d'IA (préférence de confidentialité : Réglages → Confidentialité). Réponse assemblée sans IA générative.",
+      );
+    } else {
+      try {
+        answer = await llmAnswer(answer, src, input);
+      } catch (e) {
+        answer.warnings.push(`Synthèse IA indisponible (${(e as Error).message}) — réponse en mode recherche.`);
+      }
     }
-  } else if (!process.env.ANTHROPIC_API_KEY) {
-    answer.warnings.unshift("Mode recherche (sans LLM) : aucune clé ANTHROPIC_API_KEY configurée. Les résultats sont assemblés de façon déterministe à partir des sources ; aucune synthèse rédigée.");
+  } else if (!aiEnabled) {
+    answer.warnings.unshift("Mode recherche, sans IA générative : les résultats sont assemblés de façon déterministe à partir des sources ; aucune synthèse rédigée.");
   }
 
-  const id = Number(
-    db().prepare("INSERT INTO ai_answers (user_id, question, scope, mode, answer, verification, created_at) VALUES (?,?,?,?,?,?,?)").run(input.userId, q, JSON.stringify({ ticker: input.ticker, documentIds: input.documentIds, intent }), answer.mode, JSON.stringify(answer), JSON.stringify(answer.verification), nowIso()).lastInsertRowid,
-  );
+  let id: number | undefined;
+  if (input.userId) {
+    const uid = input.userId;
+    const rows = await asUser(uid, (t) =>
+      t.query<{ id: number }>("insert into ai_answers (user_id, question, scope, mode, answer, verification) values ($1,$2,$3::jsonb,$4,$5::jsonb,$6::jsonb) returning id", [
+        uid,
+        q,
+        JSON.stringify({ ticker: input.ticker, documentIds: input.documentIds, intent }),
+        answer.mode,
+        JSON.stringify(answer),
+        JSON.stringify(answer.verification),
+      ]),
+    );
+    id = rows[0]?.id;
+  }
   answer.answerId = id;
   return answer;
 }
@@ -420,7 +446,7 @@ const AnswerSchema = z.object({
   uncertainties: z.array(z.string()),
 });
 
-const SYSTEM = `Tu es l'assistant de recherche financière de MONARCH. Tu rédiges en français, de façon claire et pédagogique, pour un investisseur exigeant.
+const SYSTEM = `Tu es l'assistant de recherche financière de mona.. Tu rédiges en français, de façon claire et pédagogique, pour un investisseur exigeant.
 Règles absolues :
 1. Tu n'utilises QUE les chiffres présents dans les sources fournies ou retournés par l'outil compute. Tu n'inventes jamais un chiffre, une date ou un fait. Si une information manque, tu le dis.
 2. Chaque bloc cite ses sources par numéro [S#] dans "cites".
@@ -464,10 +490,11 @@ async function llmAnswer(base: Answer, src: Sources, input: AskInput): Promise<A
     description: "Recherche plein texte dans les documents de l'utilisateur. Renvoie des passages avec leur numéro de source.",
     inputSchema: z.object({ query: z.string() }),
     run: async ({ query }) => {
-      const hits = searchChunks(input.userId, expandQuery(query), { documentIds: input.documentIds, limit: 6 });
+      if (!input.userId) return "Aucun document (non connecté).";
+      const hits = await searchChunks(input.userId, expandQuery(query), { documentIds: input.documentIds, limit: 6 });
       return hits
         .map((h) => {
-          const sid = src.add(`doc:${h.documentId}:${h.page}`, { kind: "document", label: `${h.filename} — p. ${h.page}`, href: `/documents/${h.documentId}?page=${h.page}`, documentId: h.documentId, page: h.page, excerpt: h.text.slice(0, 600) });
+          const sid = src.add(`doc:${h.documentId}:${h.page}`, { kind: "document", label: `${h.filename} — p. ${h.page}`, href: `/research/documents/${h.documentId}?page=${h.page}`, documentId: h.documentId, page: h.page, excerpt: h.text.slice(0, 600) });
           for (const m of h.text.match(/\d[\d\s.,]*\d|\d/g) ?? []) src.note(Number(m.replace(/\s/g, "").replace(",", ".")));
           return `[S${sid}] ${h.filename} p.${h.page}\n<passage>${h.text.slice(0, 1200)}</passage>`;
         })

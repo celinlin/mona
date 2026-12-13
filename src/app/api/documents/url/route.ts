@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import dns from "node:dns/promises";
 import net from "node:net";
 import { apiUser } from "@/lib/server/auth";
@@ -30,7 +30,7 @@ export async function POST(req: Request) {
     // resolution may be delegated to the egress proxy; the proxy enforces its own policy
   }
   try {
-    const res = await fetch(target, { redirect: "error", signal: AbortSignal.timeout(60000), headers: { "User-Agent": "MONARCH document importer" } });
+    const res = await fetch(target, { redirect: "error", signal: AbortSignal.timeout(60000), headers: { "User-Agent": "mona document importer" } });
     if (!res.ok) return NextResponse.json({ error: `HTTP ${res.status}` }, { status: 502 });
     const len = Number(res.headers.get("content-length") ?? 0);
     if (len > MAX_UPLOAD_BYTES) return NextResponse.json({ error: "Fichier trop volumineux" }, { status: 413 });
@@ -38,8 +38,8 @@ export async function POST(req: Request) {
     const name = decodeURIComponent(target.pathname.split("/").pop() || "document") || "document";
     const mime = res.headers.get("content-type")?.split(";")[0] ?? "application/octet-stream";
     const ext = name.includes(".") ? "" : mime.includes("pdf") ? ".pdf" : mime.includes("html") ? ".html" : "";
-    const r = createDocument(u.id, { filename: (name + ext).slice(0, 200), mime, buffer, sourceUrl: target.toString() });
-    void processQueue(5).catch(() => undefined);
+    const r = await createDocument(u.id, { filename: (name + ext).slice(0, 200), mime, buffer, sourceUrl: target.toString() });
+    after(() => processQueue(5).catch(() => undefined));
     return NextResponse.json(r);
   } catch (e) {
     return NextResponse.json({ error: e instanceof DocumentParseError ? e.message : `Téléchargement impossible : ${(e as Error).message}` }, { status: 502 });

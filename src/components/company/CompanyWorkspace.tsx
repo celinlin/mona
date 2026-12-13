@@ -1,13 +1,14 @@
 "use client";
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { Star, StarOff, Sparkles, Download, ExternalLink, FileDown, Info, AlertTriangle, TableIcon, BarChart3 } from "lucide-react";
-import type { CompactSeries, MetricMeta, Valuation } from "@/lib/server/fundamentals/view";
+import { Star, StarOff, Download, ExternalLink, FileDown, Info, AlertTriangle, TableIcon, BarChart3 } from "lucide-react";
+import type { CompactSeries, MetricMeta, Valuation, VerificationIssue } from "@/lib/server/fundamentals/view";
 import type { CompanyRow } from "@/lib/server/fundamentals/service";
 import { fmt, dateFr, price, signedPct, type Kind } from "@/lib/format";
 import { SeriesChart, Legend, PriceChart } from "../charts";
 import { Badge, SourceTag } from "../ui";
 import { useShell } from "../Shell";
+import { StatusTag } from "../Verification";
 import { ProvenanceDrawer, type ProvRequest } from "./Provenance";
 import { JournalPanel, type JournalEntry } from "../journal/JournalPanel";
 import { ImportFilingButton } from "./ImportFilingButton";
@@ -16,8 +17,8 @@ type G = "annual" | "quarterly" | "ttm";
 type Filing = { accession: string; form: string; filing_date: string; report_date: string | null; primary_document: string | null; description: string | null; items: string | null; url: string; label: string };
 type Doc = { id: number; filename: string; doc_type: string | null; fiscal_year: number | null; status: string; page_count: number | null; created_at: string };
 
-const TABS = ["Vue d’ensemble", "Santé financière", "Graphiques", "Valorisation", "Publications", "Documents", "Journal"] as const;
-const DEMO_HIDDEN = new Set(["Documents", "Journal"]);
+const TABS = ["Vue d’ensemble", "Santé financière", "Graphiques", "Valorisation", "Contrôles", "Publications", "Documents", "Journal"] as const;
+const PRIVATE_TABS = new Set(["Documents", "Journal"]);
 
 const STATEMENTS: { title: string; keys: string[] }[] = [
   { title: "Compte de résultat", keys: ["revenue", "revenue_growth", "cost_of_revenue", "gross_profit", "gross_margin", "rnd", "operating_income", "operating_margin", "ebitda", "ebitda_margin", "interest_expense", "pretax_income", "income_tax", "net_income", "net_margin", "net_income_growth", "eps_basic", "eps_diluted", "eps_growth", "shares_diluted"] },
@@ -64,6 +65,7 @@ export function CompanyWorkspace(props: {
   documents: Doc[];
   journal: JournalEntry[];
   relevance: { profile: string; notRelevant: Record<string, string>; note?: string };
+  checks: VerificationIssue[];
 }) {
   const { company: c, series, catalog, valuation: v, relevance } = props;
   const [tab, setTab] = useState<(typeof TABS)[number]>("Vue d’ensemble");
@@ -71,7 +73,8 @@ export function CompanyWorkspace(props: {
   const [win, setWin] = useState<number>(5);
   const [prov, setProv] = useState<ProvRequest | null>(null);
   const [watched, setWatched] = useState(!!props.watch);
-  const { askAssistant, demo } = useShell();
+  const { askAssistant, signedIn } = useShell();
+  const demo = !signedIn;
   const meta = useMemo(() => Object.fromEntries(catalog.map((m) => [m.key, m])), [catalog]);
   const cur = c.reporting_currency;
 
@@ -108,12 +111,12 @@ export function CompanyWorkspace(props: {
 
   const Controls = (
     <div className="flex flex-wrap items-center gap-2">
-      <div className="inline-flex rounded-lg border border-line p-0.5 bg-surface" role="tablist" aria-label="Granularité">
+      <div className="inline-flex rounded-md border border-line p-0.5 bg-surface" role="tablist" aria-label="Granularité">
         {(["annual", "quarterly", "ttm"] as G[]).map((x) => (
           <button key={x} role="tab" aria-selected={g === x} onClick={() => setG(x)} className={`h-7 px-2.5 rounded-md text-[12.5px] ${g === x ? "bg-ink text-bg" : "text-ink-2 hover:text-ink"}`}>{x === "annual" ? "Annuel" : x === "quarterly" ? "Trimestriel" : "TTM"}</button>
         ))}
       </div>
-      <div className="inline-flex rounded-lg border border-line p-0.5 bg-surface" aria-label="Fenêtre">
+      <div className="inline-flex rounded-md border border-line p-0.5 bg-surface" aria-label="Fenêtre">
         {[3, 5, 10, 20].map((y) => (
           <button key={y} onClick={() => setWin(y)} className={`h-7 px-2.5 rounded-md text-[12.5px] ${win === y ? "bg-surface-3 text-ink" : "text-ink-2 hover:text-ink"}`}>{y} ans</button>
         ))}
@@ -146,19 +149,19 @@ export function CompanyWorkspace(props: {
           <div className="mt-1.5"><SourceTag provider="SEC EDGAR XBRL" retrievedAt={c.facts_retrieved_at} latency={props.coverage.lastFiled ? `dernier dépôt intégré le ${dateFr(props.coverage.lastFiled)}` : undefined} /></div>
         </div>
         <div className="flex flex-wrap gap-2">
-          {!demo && <button onClick={toggleWatch} className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border text-[13px] transition-colors ${watched ? "border-accent text-accent bg-accent-soft" : "border-line bg-surface text-ink-2 hover:text-ink"}`}>
+          {!demo && <button onClick={toggleWatch} className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-md border text-[13px] transition-colors ${watched ? "border-accent text-accent bg-accent-soft" : "border-line bg-surface text-ink-2 hover:text-ink"}`}>
             {watched ? <Star size={14} className="fill-current" /> : <StarOff size={14} />} {watched ? "Suivie" : "Suivre"}
           </button>}
-          <button onClick={() => askAssistant(`Analyse la situation financière de ${c.name} sur les dix dernières années`, { ticker: c.ticker, companyName: c.name })} className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg bg-ink text-bg text-[13px] font-medium">
-            <Sparkles size={14} /> Analyser
+          <button onClick={() => askAssistant(`Analyse la situation financière de ${c.name} sur les dix dernières années`, { ticker: c.ticker, companyName: c.name })} className="inline-flex items-center gap-1.5 h-9 px-3 rounded-md bg-ink text-bg text-[13px] font-medium">
+            Analyser
           </button>
         </div>
       </div>
 
       {/* Tabs */}
-      <div className="sticky top-14 z-20 -mx-4 lg:-mx-8 px-4 lg:px-8 bg-bg/90 backdrop-blur border-b border-line mb-7">
+      <div className="sticky top-14 z-20 -mx-4 lg:-mx-8 px-4 lg:px-8 bg-bg border-b border-line mb-7">
         <div className="flex gap-1 overflow-x-auto scroll-thin" role="tablist">
-          {TABS.filter((t) => !demo || !DEMO_HIDDEN.has(t)).map((t) => (
+          {TABS.filter((t) => signedIn || !PRIVATE_TABS.has(t)).map((t) => (
             <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={`shrink-0 h-11 px-3 text-[13.5px] border-b-2 -mb-px transition-colors ${tab === t ? "border-accent text-ink font-medium" : "border-transparent text-ink-2 hover:text-ink"}`}>
               {t}
               {t === "Documents" && props.documents.length > 0 && <span className="ml-1.5 text-[11px] text-ink-3">{props.documents.length}</span>}
@@ -169,7 +172,7 @@ export function CompanyWorkspace(props: {
       </div>
 
       {Object.keys(relevance.notRelevant).length > 0 && (
-        <div className="mb-6 flex gap-2 text-[13px] rounded-lg bg-info-soft text-info px-3.5 py-2.5">
+        <div className="mb-6 flex gap-2 text-[13px] rounded-md bg-info-soft text-info px-3.5 py-2.5">
           <Info size={15} className="shrink-0 mt-0.5" />
           <span>Profil « {relevance.profile} » : {Object.keys(relevance.notRelevant).length} ratios standards sont signalés comme non pertinents et remplacés par des indicateurs adaptés. {relevance.note}</span>
         </div>
@@ -177,7 +180,7 @@ export function CompanyWorkspace(props: {
 
       {tab === "Vue d’ensemble" && (
         <div className="space-y-10">
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-px bg-line border border-line rounded-xl overflow-hidden">
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-px bg-line border border-line rounded-md overflow-hidden">
             {kpis.map((k) => {
               const t = lastT(k);
               const a = lastA(k);
@@ -212,16 +215,16 @@ export function CompanyWorkspace(props: {
                   {c.website && (<><dt className="text-ink-3">Site</dt><dd><a href={c.website.startsWith("http") ? c.website : `https://${c.website}`} target="_blank" rel="noreferrer" className="hover:text-accent">{c.website}</a></dd></>)}
                 </dl>
               </section>
-              <section className="rounded-xl border border-line p-4 bg-surface">
+              <section className="rounded-md border border-line p-4 bg-surface">
                 <h2 className="text-[14px] font-medium">Business model, segments, concurrents, gouvernance, risques</h2>
-                <p className="text-[13px] text-ink-2 mt-1.5 leading-relaxed">Ces informations qualitatives ne figurent pas dans les données XBRL. MONARCH les extrait du rapport annuel lui-même, avec référence aux pages : importez le dernier dépôt en un clic, puis interrogez-le.</p>
+                <p className="text-[13px] text-ink-2 mt-1.5 leading-relaxed">Ces informations qualitatives ne figurent pas dans les données XBRL. mona. les extrait du rapport annuel lui-même, avec référence aux pages : importez le dernier dépôt en un clic, puis interrogez-le.</p>
                 <div className="mt-3 flex flex-wrap gap-2">
                   {(() => {
                     const annual = props.filings.find((f) => ["10-K", "20-F", "40-F"].includes(f.form));
                     if (demo) return <a href={annual?.url} target="_blank" rel="noreferrer" className="text-[12.5px] text-accent hover:underline">{annual ? `Lire le ${annual.form} sur SEC EDGAR` : "Aucun rapport annuel SEC trouvé."}</a>;
                     return annual ? <ImportFilingButton ticker={c.ticker} accession={annual.accession} label={`Importer le ${annual.form} du ${dateFr(annual.filing_date)}`} /> : <span className="text-[12.5px] text-ink-3">Aucun rapport annuel SEC trouvé.</span>;
                   })()}
-                  {props.documents.length > 0 && <button onClick={() => askAssistant(`Résume le business model, les segments et les principaux risques de ${c.name}`, { ticker: c.ticker, documentIds: props.documents.map((d) => d.id), label: `${c.ticker} · ${props.documents.length} document(s)` })} className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-line text-[13px] hover:border-accent"><Sparkles size={14} className="text-accent" /> Interroger les documents</button>}
+                  {props.documents.length > 0 && <button onClick={() => askAssistant(`Résume le business model, les segments et les principaux risques de ${c.name}`, { ticker: c.ticker, documentIds: props.documents.map((d) => d.id), label: `${c.ticker} · ${props.documents.length} document(s)` })} className="inline-flex items-center gap-1.5 h-9 px-3 rounded-md border border-line text-[13px] hover:border-accent">Interroger les documents</button>}
                 </div>
               </section>
               <section>
@@ -242,8 +245,8 @@ export function CompanyWorkspace(props: {
           <div className="flex flex-wrap items-center justify-between gap-3">
             {Controls}
             <div className="flex gap-2">
-              <a href={`/api/export?ticker=${c.ticker}&g=${g}`} className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-line text-[12.5px] hover:border-line-strong"><FileDown size={13} /> CSV</a>
-              <a href={`/api/export?ticker=${c.ticker}&g=${g}&format=xlsx`} className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-line text-[12.5px] hover:border-line-strong"><Download size={13} /> Excel</a>
+              <a href={`/api/export?ticker=${c.ticker}&g=${g}`} className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-md border border-line text-[12.5px] hover:border-line-strong"><FileDown size={13} /> CSV</a>
+              <a href={`/api/export?ticker=${c.ticker}&g=${g}&format=xlsx`} className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-md border border-line text-[12.5px] hover:border-line-strong"><Download size={13} /> Excel</a>
             </div>
           </div>
           <div className="flex flex-wrap gap-3 text-[11.5px] text-ink-3">
@@ -259,7 +262,7 @@ export function CompanyWorkspace(props: {
             return (
               <section key={st.title}>
                 <h2 className="text-[13px] font-semibold uppercase tracking-wide text-ink-2 mb-2">{st.title}</h2>
-                <div className="overflow-x-auto scroll-thin border border-line rounded-xl bg-surface">
+                <div className="overflow-x-auto scroll-thin border border-line rounded-md bg-surface">
                   <table className="w-full text-[13px] num">
                     <thead>
                       <tr className="border-b border-line">
@@ -312,8 +315,8 @@ export function CompanyWorkspace(props: {
         <div className="grid lg:grid-cols-[1fr_1fr] gap-10">
           <section>
             <h2 className="text-[13px] font-semibold uppercase tracking-wide text-ink-2 mb-3">Multiples de marché</h2>
-            {v.warnings.map((w, i) => <div key={i} className="flex gap-2 text-[12.5px] text-warn bg-warn-soft rounded-lg px-3 py-2 mb-3"><AlertTriangle size={14} className="shrink-0 mt-0.5" />{w}</div>)}
-            <div className="border border-line rounded-xl overflow-hidden">
+            {v.warnings.map((w, i) => <div key={i} className="flex gap-2 text-[12.5px] text-warn bg-warn-soft rounded-md px-3 py-2 mb-3"><AlertTriangle size={14} className="shrink-0 mt-0.5" />{w}</div>)}
+            <div className="border border-line rounded-md overflow-hidden">
               {v.multiples.map((m) => (
                 <div key={m.key} className="flex items-start justify-between gap-4 px-4 py-3 border-b border-line last:border-0 bg-surface">
                   <div className="min-w-0">
@@ -332,7 +335,7 @@ export function CompanyWorkspace(props: {
               <dt className="text-ink-3">Valeur d’entreprise</dt><dd className="num">{fmt(v.ev, "currency", v.priceCurrency)} <span className="text-ink-3 text-[11.5px]">= capi. + dette brute − trésorerie − placements CT</span></dd>
               {v.fx && (<><dt className="text-ink-3">Conversion</dt><dd className="num">{v.fx.pair} {v.fx.rate.toFixed(4)} (BCE, {v.fx.date})</dd></>)}
             </dl>
-            <p className="text-[11.5px] text-ink-3 mt-4">Les multiples sont des constats à une date donnée, pas des recommandations. Le Valuation Studio (DCF, comparables, scénarios) est prévu en phase 3.</p>
+            <p className="text-[11.5px] text-ink-3 mt-4">Les multiples sont des constats à une date donnée, pas des recommandations. Pour des projections, utilisez Analytics : chaque hypothèse y est saisie par vous et affichée comme telle.</p>
           </section>
           <section>
             <h2 className="text-[13px] font-semibold uppercase tracking-wide text-ink-2 mb-3">Cours sur 1 an</h2>
@@ -342,8 +345,57 @@ export function CompanyWorkspace(props: {
         </div>
       )}
 
+      {tab === "Contrôles" && (
+        <div className="max-w-3xl space-y-6">
+          <p className="text-[13.5px] text-ink-2 leading-relaxed">
+            Contrôles automatiques appliqués aux comptes publiés (dix derniers exercices) : cohérence actif = passif + capitaux propres, marge brute = CA − coût des ventes, valeurs négatives impossibles, divisions ou regroupements d&apos;actions, retraitements entre deux publications. Les valeurs signalées ne sont jamais supprimées : elles restent affichées avec leur source.
+          </p>
+          {props.checks.length === 0 ? (
+            <p className="text-[14px]"><StatusTag status="primary" /> <span className="ml-2 text-ink-2">Aucune incohérence détectée sur les périodes disponibles.</span></p>
+          ) : (
+            <ul className="rule-t">
+              {Object.entries(
+                props.checks.reduce<Record<string, VerificationIssue[]>>((acc, x) => {
+                  (acc[`${x.period}|${x.check}`] ??= []).push(x);
+                  return acc;
+                }, {}),
+              ).map(([key, xs]) => {
+                const [period, check] = key.split("|");
+                const label = check === "restatement" ? "Retraitements" : check === "split" ? "Opération sur titres" : "Incohérence comptable";
+                const strip = (m: string) => m.replace(/^Retraitement : /, "").replace(/^us-gaap:|^ifrs-full:/, "");
+                return (
+                  <li key={key} className="py-2.5 rule-b grid grid-cols-[80px_1fr] gap-3 text-[13.5px]">
+                    <span className="num text-ink-3">{period}</span>
+                    <div className="min-w-0">
+                      <span className={xs.some((x) => x.severity === "fail") ? "text-down" : "text-warn"}>
+                        {label}
+                        {xs.length > 1 ? ` (${xs.length})` : ""}
+                      </span>
+                      {xs.length === 1 ? (
+                        <span className="text-ink-2 break-words"> — {strip(xs[0].message)}</span>
+                      ) : (
+                        <details className="mt-1">
+                          <summary className="cursor-pointer text-[12.5px] text-ink-2">
+                            {check === "restatement" ? "Valeurs publiées puis modifiées dans un dépôt ultérieur (nouvelle norme, reclassement ou correction)" : "Voir le détail"}
+                          </summary>
+                          <ul className="mt-1 space-y-0.5 text-[12.5px] text-ink-2">
+                            {xs.map((x, i) => (
+                              <li key={i} className="break-words">{strip(x.message)}</li>
+                            ))}
+                          </ul>
+                        </details>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      )}
+
       {tab === "Publications" && (
-        <div className="border border-line rounded-xl overflow-hidden bg-surface">
+        <div className="border border-line rounded-md overflow-hidden bg-surface">
           <div className="hidden md:grid grid-cols-[110px_1fr_120px_150px] gap-3 px-4 py-2 text-[12px] text-ink-3 border-b border-line"><span>Date</span><span>Publication</span><span>Période</span><span /></div>
           {props.filings.map((f) => (
             <div key={f.accession} className="grid md:grid-cols-[110px_1fr_120px_150px] gap-1 md:gap-3 px-4 py-2.5 border-b border-line last:border-0 text-[13.5px] items-center">
@@ -360,7 +412,7 @@ export function CompanyWorkspace(props: {
       {tab === "Documents" && (
         <div className="space-y-3">
           {props.documents.length ? props.documents.map((d) => (
-            <Link key={d.id} href={`/documents/${d.id}`} className="flex items-center justify-between gap-3 px-4 py-3 rounded-xl border border-line bg-surface hover:border-line-strong">
+            <Link key={d.id} href={`/research/documents/${d.id}`} className="flex items-center justify-between gap-3 px-4 py-3 rounded-md border border-line bg-surface hover:border-line-strong">
               <div className="min-w-0"><div className="text-[14px] truncate">{d.filename}</div><div className="text-[12px] text-ink-3">{[d.doc_type, d.fiscal_year, d.page_count && `${d.page_count} p.`].filter(Boolean).join(" · ")}</div></div>
               <Badge tone={d.status === "ready" ? "up" : d.status === "error" ? "down" : "warn"}>{d.status}</Badge>
             </Link>
@@ -410,12 +462,12 @@ function ChartBuilder({ s, periods, start, catalog, cur, controls, onPoint, notR
         <div className="flex flex-wrap items-center justify-between gap-3">
           {controls}
           <div className="flex gap-2">
-            <button onClick={() => setAsTable(!asTable)} className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-line text-[12.5px]">{asTable ? <BarChart3 size={13} /> : <TableIcon size={13} />}{asTable ? "Graphique" : "Tableau"}</button>
-            <button onClick={() => askAssistant(`Compare l'évolution de ${chosen.map((k) => catalog.find((m) => m.key === k)?.label).join(", ")} pour ${ticker} et identifie les ruptures`, { ticker })} className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-line text-[12.5px]"><Sparkles size={13} className="text-accent" /> Expliquer</button>
+            <button onClick={() => setAsTable(!asTable)} className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-md border border-line text-[12.5px]">{asTable ? <BarChart3 size={13} /> : <TableIcon size={13} />}{asTable ? "Graphique" : "Tableau"}</button>
+            <button onClick={() => askAssistant(`Compare l'évolution de ${chosen.map((k) => catalog.find((m) => m.key === k)?.label).join(", ")} pour ${ticker} et identifie les ruptures`, { ticker })} className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-md border border-line text-[12.5px]">Expliquer</button>
           </div>
         </div>
         {asTable ? (
-          <div className="overflow-x-auto scroll-thin border border-line rounded-xl bg-surface">
+          <div className="overflow-x-auto scroll-thin border border-line rounded-md bg-surface">
             <table className="w-full text-[13px] num">
               <thead><tr className="border-b border-line"><th className="sticky left-0 bg-surface text-left px-3 py-2 font-medium text-ink-2">Série</th>{periods.map((p) => <th key={p} className="text-right px-3 py-2 font-medium text-ink-2 whitespace-nowrap">{p}</th>)}</tr></thead>
               <tbody>{chosen.map((k) => { const m = catalog.find((x) => x.key === k)!; return <tr key={k} className="border-b border-line last:border-0"><td className="sticky left-0 bg-surface px-3 py-1.5 whitespace-nowrap">{m.label}</td>{periods.map((p, i) => <td key={p} className="text-right px-3 py-1.5"><button onClick={() => onPoint(k, p)} className="hover:text-accent">{fmt(s.values[k][start + i], m.kind as Kind, cur)}</button></td>)}</tr>; })}</tbody>
@@ -438,7 +490,7 @@ function ChartBuilder({ s, periods, start, catalog, cur, controls, onPoint, notR
           })
         )}
         {!chosen.length && <p className="text-ink-3 text-[14px]">Choisissez des séries à gauche.</p>}
-        <p className="text-[11.5px] text-ink-3">Ruptures : détection statistique déterministe (variation &gt; 2,2 écarts-types de l’historique affiché, ou changement de signe). <ExternalLink size={10} className="inline" /> Données SEC, ratios calculés par MONARCH.</p>
+        <p className="text-[11.5px] text-ink-3">Ruptures : détection statistique déterministe (variation &gt; 2,2 écarts-types de l’historique affiché, ou changement de signe). <ExternalLink size={10} className="inline" /> Données SEC, ratios calculés par mona..</p>
       </div>
     </div>
   );

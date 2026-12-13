@@ -1,5 +1,5 @@
 import "server-only";
-import { db, nowIso } from "./db";
+import { asUser, q } from "./db";
 import { getCompany, seriesFor } from "./fundamentals/service";
 import { latest } from "./fundamentals/metrics";
 
@@ -18,61 +18,90 @@ export function describeFiling(form: string, items: string | null) {
   if (form === "8-K" && items?.split(",").includes("2.02")) return "Publication de résultats (8-K, item 2.02)";
   if (form === "8-K" && items?.split(",").includes("5.02")) return "Changement de dirigeants (8-K, item 5.02)";
   if (form === "8-K" && items?.split(",").includes("1.01")) return "Accord important (8-K, item 1.01)";
+  if (form === "8-K" && items?.split(",").includes("2.01")) return "Acquisition ou cession (8-K, item 2.01)";
   return FORM_LABEL[form] ?? form;
 }
 
-/** Creates in-app alert events. Dedupe keys make the job idempotent. Returns number of new events. */
-export function checkWatchlistAlerts(scope: "filings" | "facts"): number {
-  const d = db();
-  const ins = d.prepare(
-    `INSERT OR IGNORE INTO alert_events (user_id, rule_id, company_id, kind, title, body, source_url, dedupe_key, created_at) VALUES (?,?,?,?,?,?,?,?,?)`,
+type WatchRow = { user_id: string; company_id: number; added_at: string; ticker: string; name: string };
+
+/**
+ * Creates in-app alert events for every user's watchlist (scheduled job, service context).
+ * Writes go through asUser(owner) so RLS still applies. Dedupe keys make the job idempotent.
+ */
+export async function checkWatchlistAlerts(scope: "filings" | "facts"): Promise<number> {
+  const items = await q<WatchRow>(
+    "select w.user_id, w.company_id, w.added_at, c.ticker, c.name from watchlist_items w join companies c on c.id = w.company_id",
   );
   let n = 0;
-  const items = d
-    .prepare("SELECT w.user_id, w.company_id, w.added_at, c.ticker, c.name FROM watchlist_items w JOIN companies c ON c.id = w.company_id")
-    .all() as { user_id: number; company_id: number; added_at: string; ticker: string; name: string }[];
+  const insert = async (it: WatchRow, ev: { rule?: number | null; kind: string; title: string; body: string; url: string; key: string }) => {
+    const r = await asUser(it.user_id, (t) =>
+      t.query(
+        `insert into alert_events (user_id, rule_id, company_id, kind, title, body, source_url, dedupe_key)
+         values ($1,$2,$3,$4,$5,$6,$7,$8) on conflict (user_id, dedupe_key) do nothing returning id`,
+        [it.user_id, ev.rule ?? null, it.company_id, ev.kind, ev.title, ev.body, ev.url, ev.key],
+      ),
+    );
+    n += r.length;
+  };
   for (const it of items) {
     if (scope === "filings") {
-      const fs = d
-        .prepare("SELECT accession, form, filing_date, items, url FROM filings WHERE company_id = ? AND filing_date >= date(?, '-3 days') ORDER BY filing_date DESC LIMIT 20")
-        .all(it.company_id, it.added_at.slice(0, 10)) as { accession: string; form: string; filing_date: string; items: string | null; url: string }[];
+      const fs = await q<{ accession: string; form: string; filing_date: string; items: string | null; url: string }>(
+        "select accession, form, filing_date, items, url from filings where company_id = $1 and filing_date >= ($2::date - 3) order by filing_date desc limit 20",
+        [it.company_id, it.added_at.slice(0, 10)],
+      );
       for (const f of fs) {
         if (!RESULT_FORMS.has(f.form)) continue;
         if (f.form === "8-K" && !/(2\.02|5\.02|1\.01|2\.01|8\.01)/.test(f.items ?? "")) continue;
-        const r = ins.run(it.user_id, null, it.company_id, "filing", `${it.ticker} — ${describeFiling(f.form, f.items)}`, `Déposé le ${f.filing_date} auprès de la SEC.`, f.url, `filing:${f.accession}`, nowIso());
-        n += r.changes;
+        await insert(it, { kind: "filing", title: `${it.ticker} — ${describeFiling(f.form, f.items)}`, body: `Déposé le ${f.filing_date} auprès de la SEC.`, url: f.url, key: `filing:${f.accession}` });
       }
     } else {
-      const c = getCompany(it.company_id);
+      const c = await getCompany(it.company_id);
       if (!c) continue;
-      const s = seriesFor(c, "annual");
+      const s = await seriesFor(c, "annual");
       const fcf = s.fcf ?? [];
       const last = latest(fcf);
       const prev = last && fcf.find((p) => p.fiscalYear === last.fiscalYear - 1 && p.value != null);
       if (last && prev && prev.value && Math.abs(last.value! / prev.value - 1) >= 0.25) {
         const pct = ((last.value! / prev.value - 1) * 100).toFixed(0);
-        const r = ins.run(it.user_id, null, it.company_id, "metric", `${it.ticker} — free cash-flow ${Number(pct) > 0 ? "+" : ""}${pct} % sur ${last.period}`, `Variation calculée : FCF ${last.period} vs ${prev.period} (cash-flow opérationnel − CAPEX, données SEC).`, `/companies/${it.ticker}?metric=fcf`, `fcf:${it.company_id}:${last.period}`, nowIso());
-        n += r.changes;
+        await insert(it, {
+          kind: "metric",
+          title: `${it.ticker} — free cash-flow ${Number(pct) > 0 ? "+" : ""}${pct} % sur ${last.period}`,
+          body: `Variation calculée : FCF ${last.period} vs ${prev.period} (cash-flow opérationnel − CAPEX, données SEC).`,
+          url: `/companies/${it.ticker}?metric=fcf`,
+          key: `fcf:${it.company_id}:${last.period}`,
+        });
       }
-      // custom criterion rules
-      const rules = d.prepare("SELECT * FROM alert_rules WHERE user_id = ? AND company_id = ? AND active = 1 AND kind = 'threshold'").all(it.user_id, it.company_id) as { id: number; params: string }[];
+      const rules = await asUser(it.user_id, (t) =>
+        t.query<{ id: number; params: { metric: string; op: ">=" | "<="; value: number; label?: string } }>(
+          "select id, params from alert_rules where user_id = $1 and company_id = $2 and active and kind = 'threshold'",
+          [it.user_id, it.company_id],
+        ),
+      );
       for (const rule of rules) {
-        const p = JSON.parse(rule.params) as { metric: string; op: ">=" | "<="; value: number; label?: string };
+        const p = rule.params;
         const v = latest(s[p.metric]);
         if (!v || v.value == null) continue;
         const ok = p.op === ">=" ? v.value >= p.value : v.value <= p.value;
-        if (!ok) {
-          const r = ins.run(it.user_id, rule.id, it.company_id, "criterion", `${it.ticker} ne respecte plus : ${p.label ?? `${p.metric} ${p.op} ${p.value}`}`, `Valeur ${v.period} : ${v.value.toFixed(4)}.`, `/companies/${it.ticker}?metric=${p.metric}`, `rule:${rule.id}:${v.period}`, nowIso());
-          n += r.changes;
-        }
+        if (!ok)
+          await insert(it, {
+            rule: rule.id,
+            kind: "criterion",
+            title: `${it.ticker} ne respecte plus : ${p.label ?? `${p.metric} ${p.op} ${p.value}`}`,
+            body: `Valeur ${v.period} : ${v.value.toLocaleString("fr-FR", { maximumFractionDigits: 4 })}.`,
+            url: `/companies/${it.ticker}?metric=${p.metric}`,
+            key: `rule:${rule.id}:${v.period}`,
+          });
       }
     }
   }
   return n;
 }
 
-export function listAlerts(userId: number, limit = 50) {
-  return db()
-    .prepare("SELECT a.*, c.ticker FROM alert_events a LEFT JOIN companies c ON c.id = a.company_id WHERE a.user_id = ? ORDER BY a.created_at DESC LIMIT ?")
-    .all(userId, limit) as { id: number; kind: string; title: string; body: string | null; source_url: string | null; created_at: string; read_at: string | null; ticker: string | null }[];
+export async function listAlerts(userId: string, limit = 50) {
+  return asUser(userId, (t) =>
+    t.query<{ id: number; kind: string; title: string; body: string | null; source_url: string | null; created_at: string; read_at: string | null; ticker: string | null }>(
+      "select a.id, a.kind, a.title, a.body, a.source_url, a.created_at, a.read_at, c.ticker from alert_events a left join companies c on c.id = a.company_id where a.user_id = $1 order by a.created_at desc limit $2",
+      [userId, limit],
+    ),
+  );
 }

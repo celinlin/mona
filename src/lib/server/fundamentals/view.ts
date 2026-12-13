@@ -4,6 +4,7 @@ import { DERIVED, latest, sectorRelevance } from "./metrics";
 import { seriesFor, type CompanyRow } from "./service";
 import type { Granularity, Point, SeriesMap } from "./normalize";
 import { fetchYahoo, ecbRate } from "../providers/market";
+import { accountingChecks, detectSplit } from "@/lib/verification";
 
 export type MetricMeta = { key: string; label: string; kind: "currency" | "pct" | "x" | "per_share" | "shares"; group: string; explain: string; formula?: string; better?: "higher" | "lower" };
 export type CompactSeries = { periods: string[]; periodEnds: string[]; values: Record<string, (number | null)[]>; flags: Record<string, (string | null)[]> };
@@ -36,9 +37,41 @@ export function compact(s: SeriesMap): CompactSeries {
   return { periods: periods.map((p) => p[0]), periodEnds: periods.map((p) => p[1]), values, flags };
 }
 
-export function allGranularities(c: CompanyRow) {
+export async function allGranularities(c: CompanyRow) {
   const out = {} as Record<Granularity, CompactSeries>;
-  for (const g of ["annual", "quarterly", "ttm"] as Granularity[]) out[g] = compact(seriesFor(c, g));
+  for (const g of ["annual", "quarterly", "ttm"] as Granularity[]) out[g] = compact(await seriesFor(c, g));
+  return out;
+}
+
+export type VerificationIssue = { period: string; check: string; severity: "warn" | "fail"; message: string };
+
+/** Accounting identities and corporate-action detection on the normalized annual series. */
+export async function verificationReport(c: CompanyRow): Promise<VerificationIssue[]> {
+  const a = await seriesFor(c, "annual");
+  const at = (k: string, per: string) => a[k]?.find((p) => p.period === per)?.value ?? null;
+  const periods = [...new Set((a.total_assets ?? a.revenue ?? []).map((p) => p.period))].slice(-10);
+  const out: VerificationIssue[] = [];
+  for (const per of periods) {
+    for (const i of accountingChecks({
+      assets: at("total_assets", per),
+      liabilities: at("total_liabilities", per),
+      equity: at("equity", per),
+      revenue: at("revenue", per),
+      costOfRevenue: at("cost_of_revenue", per),
+      grossProfit: at("gross_profit", per),
+      cash: at("cash", per),
+    }))
+      out.push({ period: per, ...i });
+  }
+  const sh = a.shares_diluted ?? [];
+  for (let i = 1; i < sh.length; i++) {
+    const s = detectSplit(sh[i - 1].value, sh[i].value);
+    if (s) out.push({ period: sh[i].period, check: "split", severity: "warn", message: s.message });
+  }
+  for (const pts of Object.values(a))
+    for (const p of pts)
+      if (p.provenance?.kind === "reported" && p.provenance.revision && periods.includes(p.period))
+        out.push({ period: p.period, check: "restatement", severity: "warn", message: `Retraitement : ${p.provenance.concept} publié ${p.provenance.revision.originalValue.toLocaleString("fr-FR")} puis ${p.value?.toLocaleString("fr-FR")}` });
   return out;
 }
 
@@ -59,8 +92,8 @@ export type Valuation = {
 
 /** Market-based multiples: price (delayed) × shares (latest filing), with explicit FX conversion. */
 export async function valuation(c: CompanyRow): Promise<Valuation> {
-  const ttm = seriesFor(c, "ttm");
-  const annual = seriesFor(c, "annual");
+  const ttm = await seriesFor(c, "ttm");
+  const annual = await seriesFor(c, "annual");
   const warnings: string[] = [];
   let q: Awaited<ReturnType<typeof fetchYahoo>> = null;
   let error: string | undefined;
@@ -81,18 +114,18 @@ export async function valuation(c: CompanyRow): Promise<Valuation> {
     return p;
   };
   const sh = latest(annual.shares_outstanding) ?? latest(ttm.shares_outstanding);
-  const shares = latest(seriesFor(c, "quarterly").shares_outstanding) ?? sh;
+  const shares = latest((await seriesFor(c, "quarterly")).shares_outstanding) ?? sh;
   const rc = c.reporting_currency ?? "USD";
   const pc = q?.currency ?? null;
   let fx: Valuation["fx"] = null;
   let conv = 1; // reporting-currency → price-currency
   if (q && pc && pc !== rc) {
-    const a = ecbRate(pc);
-    const b = ecbRate(rc);
+    const a = await ecbRate(pc);
+    const b = await ecbRate(rc);
     if (a && b) {
       conv = a.rate / b.rate;
       fx = { pair: `${rc}→${pc}`, rate: conv, date: a.date };
-      warnings.push(`Cotation en ${pc}, comptes en ${rc} : conversion au taux de référence BCE du ${a.date} (1 ${rc} = ${conv.toFixed(4)} ${pc}). Titre probablement coté sous forme d'ADR : le calcul suppose 1 ADR = 1 action ordinaire, ce que MONARCH ne peut pas vérifier automatiquement.`);
+      warnings.push(`Cotation en ${pc}, comptes en ${rc} : conversion au taux de référence BCE du ${a.date} (1 ${rc} = ${conv.toFixed(4)} ${pc}). Titre probablement coté sous forme d'ADR : le calcul suppose 1 ADR = 1 action ordinaire, ce que mona. ne peut pas vérifier automatiquement.`);
     } else {
       warnings.push(`Cotation en ${pc}, comptes en ${rc} : aucun taux BCE disponible — multiples non calculés.`);
     }

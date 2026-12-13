@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Upload, Link2, Search, Sparkles, GitCompare, Trash2, Loader2, AlertTriangle, CheckCircle2, ScanText, FileText, FileSpreadsheet, Presentation, FileCode2 } from "lucide-react";
+import { Upload, Link2, Search, MessageSquareText, GitCompare, Trash2, Loader2, AlertTriangle, CheckCircle2, ScanText, FileText, FileSpreadsheet, Presentation, FileCode2 } from "lucide-react";
 import type { DocumentListItem, LibraryHit } from "@/lib/server/documents/types";
 import { useShell } from "../Shell";
 import { Badge, Empty } from "../ui";
@@ -11,7 +11,7 @@ import { dateFr } from "@/lib/format";
 const STAGE: Record<string, string> = { parsing: "Lecture", classifying: "Classification", extracting: "Extraction", indexing: "Indexation" };
 const icon = (ext: string) => (["xlsx", "csv", "tsv"].includes(ext) ? FileSpreadsheet : ext === "pptx" ? Presentation : ["html", "htm", "xhtml"].includes(ext) ? FileCode2 : FileText);
 
-export function Library({ docs, hits, q, typeLabels, companies }: { docs: DocumentListItem[]; hits: LibraryHit[] | null; q: string; typeLabels: Record<string, string>; companies: { id: number; ticker: string; name: string }[] }) {
+export function Library({ docs, hits, q, typeLabels, companies, directUpload }: { docs: DocumentListItem[]; hits: LibraryHit[] | null; q: string; typeLabels: Record<string, string>; companies: { id: number; ticker: string; name: string }[]; directUpload: boolean }) {
   const router = useRouter();
   const { askAssistant } = useShell();
   const [sel, setSel] = useState<number[]>([]);
@@ -39,14 +39,31 @@ export function Library({ docs, hits, q, typeLabels, companies }: { docs: Docume
     setUploading(true);
     setReport([]);
     const all: typeof report = [];
-    // batches keep request bodies reasonable
-    for (let i = 0; i < arr.length; i += 10) {
-      const fd = new FormData();
-      arr.slice(i, i + 10).forEach((f) => fd.append("files", f));
-      if (fFolder) fd.append("folder", fFolder);
-      const r = await fetch("/api/documents", { method: "POST", body: fd });
-      const j = await r.json().catch(() => ({ results: arr.slice(i, i + 10).map((f) => ({ filename: f.name, error: "Échec de l’envoi" })) }));
-      all.push(...(j.results ?? [{ filename: "envoi", error: j.error }]));
+    if (directUpload) {
+      // private bucket: the browser uploads straight to Supabase Storage with a one-time signed URL,
+      // then the server validates the stored object (magic bytes, size) and registers it.
+      for (const f of arr) {
+        try {
+          const sig = await fetch(`/api/documents/upload-url?name=${encodeURIComponent(f.name)}&size=${f.size}`).then((r) => r.json());
+          if (sig.error) throw new Error(sig.error);
+          const put = await fetch(sig.url, { method: "PUT", headers: { "Content-Type": f.type || "application/octet-stream" }, body: f });
+          if (!put.ok) throw new Error(`Envoi refusé (HTTP ${put.status})`);
+          const reg = await fetch("/api/documents/register", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: sig.key, filename: f.name, mime: f.type, folder: fFolder || undefined }) }).then((r) => r.json());
+          all.push(reg.error ? { filename: f.name, error: reg.error } : { filename: f.name, duplicateOf: reg.duplicateOf });
+        } catch (e) {
+          all.push({ filename: f.name, error: (e as Error).message });
+        }
+      }
+    } else {
+      // batches keep request bodies reasonable
+      for (let i = 0; i < arr.length; i += 10) {
+        const fd = new FormData();
+        arr.slice(i, i + 10).forEach((f) => fd.append("files", f));
+        if (fFolder) fd.append("folder", fFolder);
+        const r = await fetch("/api/documents", { method: "POST", body: fd });
+        const j = await r.json().catch(() => ({ results: arr.slice(i, i + 10).map((f) => ({ filename: f.name, error: "Échec de l’envoi" })) }));
+        all.push(...(j.results ?? [{ filename: "envoi", error: j.error }]));
+      }
     }
     setReport(all);
     setUploading(false);
@@ -80,7 +97,7 @@ export function Library({ docs, hits, q, typeLabels, companies }: { docs: Docume
     router.refresh();
   };
 
-  const field = "h-9 px-2.5 rounded-lg border border-line bg-surface text-[13px]";
+  const field = "h-9 px-2.5 rounded-md border border-line bg-surface text-[13px]";
   return (
     <div className="space-y-8">
       {/* Import */}
@@ -93,7 +110,7 @@ export function Library({ docs, hits, q, typeLabels, companies }: { docs: Docume
           role="button"
           tabIndex={0}
           onKeyDown={(e) => e.key === "Enter" && file.current?.click()}
-          className={`cursor-pointer rounded-xl border-2 border-dashed px-6 py-8 flex items-center gap-5 transition-colors ${drag ? "border-accent bg-accent-soft" : "border-line-strong hover:border-ink-3 bg-surface"}`}
+          className={`cursor-pointer rounded-md border-2 border-dashed px-6 py-8 flex items-center gap-5 transition-colors ${drag ? "border-accent bg-accent-soft" : "border-line-strong hover:border-ink-3 bg-surface"}`}
         >
           {uploading ? <Loader2 className="animate-spin text-accent" size={28} /> : <Upload size={28} className="text-ink-3" />}
           <div>
@@ -102,11 +119,11 @@ export function Library({ docs, hits, q, typeLabels, companies }: { docs: Docume
           </div>
           <input ref={file} type="file" multiple hidden accept=".pdf,.xlsx,.xls,.csv,.tsv,.docx,.pptx,.html,.htm,.xhtml,.txt,.md" onChange={(e) => { if (e.target.files) void upload(e.target.files); e.target.value = ""; }} />
         </div>
-        <div className="rounded-xl border border-line bg-surface p-4 flex flex-col justify-center gap-2">
+        <div className="rounded-md border border-line bg-surface p-4 flex flex-col justify-center gap-2">
           <div className="text-[13px] font-medium flex items-center gap-1.5"><Link2 size={14} /> Importer depuis une URL publique</div>
           <div className="flex gap-2">
             <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…/rapport-annuel-2025.pdf" className={`${field} flex-1 min-w-0`} />
-            <button onClick={importUrl} disabled={uploading} className="h-9 px-3 rounded-lg bg-ink text-bg text-[13px]">Importer</button>
+            <button onClick={importUrl} disabled={uploading} className="h-9 px-3 rounded-md bg-ink text-bg text-[13px]">Importer</button>
           </div>
           <div className="text-[11.5px] text-ink-3">Uniquement des rapports dont la réutilisation est autorisée. Les dépôts SEC s’importent en un clic depuis la fiche entreprise.</div>
         </div>
@@ -125,10 +142,10 @@ export function Library({ docs, hits, q, typeLabels, companies }: { docs: Docume
 
       {/* Search + filters */}
       <div className="flex flex-col lg:flex-row gap-3 lg:items-center">
-        <form onSubmit={(e) => { e.preventDefault(); router.push(`/documents${query ? `?q=${encodeURIComponent(query)}` : ""}`); }} className="flex-1 flex items-center gap-2 h-10 px-3 rounded-lg border border-line bg-surface focus-within:border-accent">
+        <form onSubmit={(e) => { e.preventDefault(); router.push(`/research${query ? `?q=${encodeURIComponent(query)}` : ""}`); }} className="flex-1 flex items-center gap-2 h-10 px-3 rounded-md border border-line bg-surface focus-within:border-accent">
           <Search size={15} className="text-ink-3" />
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Recherche plein texte dans tous vos documents…" className="flex-1 bg-transparent outline-none text-[14px]" />
-          {q && <button type="button" onClick={() => { setQuery(""); router.push("/documents"); }} className="text-[12px] text-ink-3">Effacer</button>}
+          {q && <button type="button" onClick={() => { setQuery(""); router.push("/research"); }} className="text-[12px] text-ink-3">Effacer</button>}
         </form>
         <div className="flex flex-wrap gap-2">
           <select value={fType} onChange={(e) => setFType(e.target.value)} className={field} aria-label="Type"><option value="">Tous types</option>{types.map((t) => <option key={t} value={t}>{typeLabels[t] ?? t}</option>)}</select>
@@ -142,13 +159,13 @@ export function Library({ docs, hits, q, typeLabels, companies }: { docs: Docume
         <section className="space-y-3">
           <div className="text-[13px] text-ink-2">{hits.length} document(s) correspondent à « {q} »</div>
           {hits.slice(0, 8).map((h) => (
-            <div key={h.documentId} className="rounded-xl border border-line bg-surface p-4">
-              <Link href={`/documents/${h.documentId}?q=${encodeURIComponent(q)}`} className="text-[14px] font-medium hover:text-accent">{h.filename}</Link>
+            <div key={h.documentId} className="rounded-md border border-line bg-surface p-4">
+              <Link href={`/research/documents/${h.documentId}?q=${encodeURIComponent(q)}`} className="text-[14px] font-medium hover:text-accent">{h.filename}</Link>
               <span className="text-[12px] text-ink-3 ml-2">{[h.issuer, h.fiscalYear, `${h.matches} passage(s)`].filter(Boolean).join(" · ")}</span>
               <ul className="mt-2 space-y-1.5">
                 {h.passages.map((p) => (
                   <li key={p.chunkId} className="text-[13px] text-ink-2 leading-relaxed">
-                    <Link href={`/documents/${h.documentId}?page=${p.page}&q=${encodeURIComponent(q)}`} className="text-[11.5px] font-mono text-accent mr-2">p. {p.page}</Link>
+                    <Link href={`/research/documents/${h.documentId}?page=${p.page}&q=${encodeURIComponent(q)}`} className="text-[11.5px] font-mono text-accent mr-2">p. {p.page}</Link>
                     {/* snippet is HTML-escaped server-side; only <mark> tags are ours */}
                     <span dangerouslySetInnerHTML={{ __html: p.snippet }} />
                   </li>
@@ -161,11 +178,11 @@ export function Library({ docs, hits, q, typeLabels, companies }: { docs: Docume
 
       {/* Selection bar */}
       {sel.length > 0 && (
-        <div className="sticky top-16 z-20 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-surface shadow-[var(--shadow)] px-4 py-2.5">
+        <div className="sticky top-16 z-20 flex flex-wrap items-center gap-2 rounded-md border border-line bg-surface shadow-[var(--shadow)] px-4 py-2.5">
           <span className="text-[13px] font-medium">{sel.length} sélectionné(s)</span>
-          <button onClick={() => askAssistant(undefined, { documentIds: sel, label: `${sel.length} document(s) : ${selectedDocs.map((d) => d.filename).slice(0, 2).join(", ")}${sel.length > 2 ? "…" : ""}` })} className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-ink text-bg text-[12.5px]"><Sparkles size={13} /> Interroger la sélection</button>
-          <button disabled={sel.length !== 2} onClick={() => router.push(`/documents/compare?a=${sel[0]}&b=${sel[1]}`)} className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-line text-[12.5px] disabled:opacity-40" title="Sélectionnez exactement 2 documents"><GitCompare size={13} /> Comparer</button>
-          <button onClick={remove} className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-line text-[12.5px] text-down ml-auto"><Trash2 size={13} /> Supprimer</button>
+          <button onClick={() => askAssistant(undefined, { documentIds: sel, label: `${sel.length} document(s) : ${selectedDocs.map((d) => d.filename).slice(0, 2).join(", ")}${sel.length > 2 ? "…" : ""}` })} className="inline-flex items-center gap-1.5 h-8 px-3 rounded-md bg-ink text-bg text-[12.5px]"><MessageSquareText size={13} /> Interroger la sélection</button>
+          <button disabled={sel.length !== 2} onClick={() => router.push(`/research/compare?a=${sel[0]}&b=${sel[1]}`)} className="inline-flex items-center gap-1.5 h-8 px-3 rounded-md border border-line text-[12.5px] disabled:opacity-40" title="Sélectionnez exactement 2 documents"><GitCompare size={13} /> Comparer</button>
+          <button onClick={remove} className="inline-flex items-center gap-1.5 h-8 px-3 rounded-md border border-line text-[12.5px] text-down ml-auto"><Trash2 size={13} /> Supprimer</button>
           <button onClick={() => setSel([])} className="text-[12px] text-ink-3">Désélectionner</button>
         </div>
       )}
@@ -179,14 +196,14 @@ export function Library({ docs, hits, q, typeLabels, companies }: { docs: Docume
         {!docs.length ? (
           <Empty title="Votre bibliothèque est vide">Importez vos premiers rapports annuels, présentations ou fichiers Excel. Ils seront classés, indexés et interrogeables en quelques secondes.</Empty>
         ) : (
-          <div className="border border-line rounded-xl overflow-hidden bg-surface divide-y divide-line">
+          <div className="border border-line rounded-md overflow-hidden bg-surface divide-y divide-line">
             {shown.map((d) => {
               const I = icon(d.ext);
               return (
                 <div key={d.id} className={`flex items-center gap-3 px-3 py-2.5 ${sel.includes(d.id) ? "bg-accent-soft/40" : "hover:bg-surface-2/50"}`}>
                   <input type="checkbox" checked={sel.includes(d.id)} onChange={() => toggle(d.id)} aria-label={`Sélectionner ${d.filename}`} className="accent-[var(--accent)]" />
                   <I size={18} className="text-ink-3 shrink-0" />
-                  <Link href={`/documents/${d.id}`} className="min-w-0 flex-1">
+                  <Link href={`/research/documents/${d.id}`} className="min-w-0 flex-1">
                     <div className="text-[14px] truncate hover:text-accent">{d.filename}</div>
                     <div className="text-[12px] text-ink-3 truncate">
                       {[d.docType && (typeLabels[d.docType] ?? d.docType), d.issuer, d.periodLabel ?? d.fiscalYear, d.pageCount && `${d.pageCount} p.`, d.folder !== "Bibliothèque" && d.folder].filter(Boolean).join(" · ") || "—"}

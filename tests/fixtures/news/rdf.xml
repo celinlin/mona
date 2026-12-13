@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- TEST FIXTURE ONLY: fake RSS 1.0 (RDF) feed, example.com URLs, never used in production. -->
+<rdf:RDF xmlns="http://purl.org/rss/1.0/" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:dc="http://purl.org/dc/elements/1.1/">
+  <channel rdf:about="https://rdf.example.com/feed.rss">
+    <title>Example RDF (test fixture)</title>
+    <link>https://rdf.example.com/</link>
+    <description>Fake RDF feed</description>
+    <items><rdf:Seq><rdf:li resource="https://rdf.example.com/a"/><rdf:li resource="https://rdf.example.com/b"/></rdf:Seq></items>
+  </channel>
+  <item rdf:about="https://rdf.example.com/a">
+    <title>Test committee publishes example liquidity principles</title>
+    <link>https://rdf.example.com/a?maca=en-rss-test</link>
+    <description>Fake description &amp;amp; more.</description>
+    <dc:date>2026-12-08T10:00:00Z</dc:date>
+    <dc:creator>Example Committee</dc:creator>
+    <dc:subject>Banking</dc:subject>
+  </item>
+  <item rdf:about="https://rdf.example.com/b">
+    <title>Undated RDF item</title>
+    <link>https://rdf.example.com/b</link>
+  </item>
+</rdf:RDF>

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- TEST FIXTURE ONLY: fake Atom 1.0 feed, example.org URLs, never used in production. -->
+<feed xmlns="http://www.w3.org/2005/Atom" xml:lang="fr" xml:base="https://blog.example.org/">
+  <title>Example Blog (test fixture)</title>
+  <id>urn:uuid:00000000-0000-0000-0000-000000000000</id>
+  <updated>2026-12-12T09:00:00Z</updated>
+  <entry>
+    <title type="html">La banque centrale d&#233;mo maintient ses taux &lt;i&gt;inchang&#233;s&lt;/i&gt;</title>
+    <id>tag:blog.example.org,2026:1</id>
+    <link rel="alternate" type="text/html" href="/posts/taux-inchanges?utm_campaign=atom&amp;page=2"/>
+    <link rel="enclosure" type="audio/mpeg" href="/audio/1.mp3"/>
+    <published>2026-12-12T08:00:00+01:00</published>
+    <updated>2026-12-12T09:30:00+01:00</updated>
+    <author><name>Auteur Fictif</name></author>
+    <category term="politique-monetaire"/>
+    <summary type="html">&lt;p&gt;R&#233;sum&#233; &lt;strong&gt;fictif&lt;/strong&gt; pour les tests.&lt;/p&gt;</summary>
+  </entry>
+  <entry>
+    <title>Entry with only an updated date</title>
+    <id>tag:blog.example.org,2026:2</id>
+    <link href="https://blog.example.org/posts/updated-only"/>
+    <updated>2026-12-11T07:00:00Z</updated>
+    <summary type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml"><p>Some <b>xhtml</b> summary.</p></div></summary>
+  </entry>
+  <entry>
+    <title>Entry without link</title>
+    <id>tag:blog.example.org,2026:3</id>
+    <updated>2026-12-10T07:00:00Z</updated>
+  </entry>
+</feed>

@@ -3,7 +3,7 @@ import { ago, dateFr } from "@/lib/format";
 
 export function PageHeader({ eyebrow, title, sub, right }: { eyebrow?: string; title: React.ReactNode; sub?: React.ReactNode; right?: React.ReactNode }) {
   return (
-    <div className="flex flex-col md:flex-row md:items-end gap-4 justify-between mb-8">
+    <div className="flex flex-col md:flex-row md:items-end gap-4 justify-between mb-8 pb-5 rule-b">
       <div className="min-w-0">
         {eyebrow && <div className="eyebrow mb-2">{eyebrow}</div>}
         <h1 className="display text-[34px] md:text-[40px] leading-[1.05]">{title}</h1>
@@ -53,7 +53,7 @@ export function SourceTag({ provider, asOf, retrievedAt, latency, href }: { prov
 
 export function Empty({ title, children, action }: { title: string; children?: React.ReactNode; action?: React.ReactNode }) {
   return (
-    <div className="border border-dashed border-line-strong rounded-xl px-6 py-10 text-center">
+    <div className="border border-dashed border-line-strong rounded-md px-6 py-10 text-center">
       <div className="text-[15px] font-medium">{title}</div>
       {children && <div className="text-[13.5px] text-ink-2 mt-1.5 max-w-md mx-auto">{children}</div>}
       {action && <div className="mt-4 flex justify-center">{action}</div>}

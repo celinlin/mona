@@ -2,31 +2,33 @@
 
 @custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
 
-/* ───────────── MONARCH design tokens ─────────────
-   Ivory paper (light) · night blue & graphite (dark)
-   Accent: monarch vermilion — used sparingly for focus, selection, primary actions. */
+/* ───────────── mona. — design tokens ─────────────
+   Light: ivory paper, deep forest ink, sage accents.
+   Dark: graphite, ivory ink, sage accents.
+   Token NAMES are stable across the app; only values change here. */
 :root {
   color-scheme: light;
-  --bg: #f6f3ec;
-  --surface: #fbfaf6;
-  --surface-2: #efebe2;
-  --surface-3: #e7e2d6;
-  --line: #e2dccf;
-  --line-strong: #cfc7b6;
-  --ink: #16161a;
-  --ink-2: #4d4b46;
-  --ink-3: #85817a;
-  --accent: #b3471d;
-  --accent-soft: #f3e1d5;
-  --accent-ink: #ffffff;
-  --up: #1a7a42;
-  --down: #b42a22;
-  --warn: #a36a00;
-  --info: #2a5f9e;
-  --up-soft: #e3f1e7;
-  --down-soft: #f7e3e1;
-  --warn-soft: #f6ecd5;
-  --info-soft: #e2ebf5;
+  --bg: #f3f0e8;
+  --surface: #f8f6f0;
+  --surface-2: #ebe7dc;
+  --surface-3: #e1dccf;
+  --line: #dcd6c8;
+  --line-strong: #c4bdac;
+  --ink: #14221c;
+  --ink-2: #3d4a43;
+  --ink-3: #6f7a73;
+  --accent: #14221c;
+  --accent-soft: #dfe6e1;
+  --accent-ink: #f3f0e8;
+  --sage: #b5c3b9;
+  --up: #2c6a48;
+  --down: #a3392b;
+  --warn: #8a5a0b;
+  --info: #2f5470;
+  --up-soft: #e1ebe3;
+  --down-soft: #f2e0dc;
+  --warn-soft: #f1e7d3;
+  --info-soft: #e0e8ee;
   /* chart series — validated categorical order (dataviz reference palette) */
   --s1: #257de0;
   --s2: #f47230;
@@ -34,39 +36,40 @@
   --s4: #f2a600;
   --s5: #ee7fac;
   --s6: #008a17;
-  --grid: #e6e0d4;
-  --shadow: 0 1px 0 rgba(22, 22, 26, 0.04), 0 8px 24px -12px rgba(22, 22, 26, 0.12);
+  --grid: #e3ddd0;
+  --shadow: 0 1px 2px rgba(20, 34, 28, 0.06), 0 8px 24px -16px rgba(20, 34, 28, 0.18);
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0b1020;
-  --surface: #10172a;
-  --surface-2: #151d33;
-  --surface-3: #1c2640;
-  --line: #222c45;
-  --line-strong: #2f3b5a;
-  --ink: #ebe8e1;
-  --ink-2: #aab0bf;
-  --ink-3: #6f7890;
-  --accent: #e8794a;
-  --accent-soft: #33221c;
-  --accent-ink: #12100e;
-  --up: #47c07f;
-  --down: #f07167;
-  --warn: #e0aa3e;
-  --info: #7fb0ee;
-  --up-soft: #12291f;
-  --down-soft: #2f1a1c;
-  --warn-soft: #2c2414;
-  --info-soft: #152541;
+  --bg: #181b19;
+  --surface: #1d211f;
+  --surface-2: #232825;
+  --surface-3: #2b312d;
+  --line: #2f3532;
+  --line-strong: #3f4641;
+  --ink: #f3f0e8;
+  --ink-2: #bcc2bc;
+  --ink-3: #848c86;
+  --accent: #b5c3b9;
+  --accent-soft: #28312c;
+  --accent-ink: #14221c;
+  --sage: #b5c3b9;
+  --up: #6fbf8e;
+  --down: #e5806f;
+  --warn: #d9ad5c;
+  --info: #8fb3cf;
+  --up-soft: #1f2d25;
+  --down-soft: #352321;
+  --warn-soft: #302818;
+  --info-soft: #1e2a33;
   --s1: #338ced;
   --s2: #e76624;
   --s3: #00a888;
   --s4: #d28e05;
   --s5: #e24d8b;
   --s6: #0aac23;
-  --grid: #1d2640;
-  --shadow: 0 1px 0 rgba(0, 0, 0, 0.3), 0 12px 32px -16px rgba(0, 0, 0, 0.6);
+  --grid: #2a2f2c;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 32px -18px rgba(0, 0, 0, 0.7);
 }
 
 @theme inline {
@@ -82,6 +85,7 @@
   --color-accent: var(--accent);
   --color-accent-soft: var(--accent-soft);
   --color-accent-ink: var(--accent-ink);
+  --color-sage: var(--sage);
   --color-up: var(--up);
   --color-down: var(--down);
   --color-warn: var(--warn);
@@ -93,6 +97,8 @@
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-serif: var(--font-newsreader), ui-serif, Georgia, serif;
   --font-mono: var(--font-jetbrains), ui-monospace, monospace;
+  --radius-xl: 0.5rem;
+  --radius-2xl: 0.5rem;
 }
 
 html,
@@ -107,50 +113,48 @@ body {
   text-rendering: optimizeLegibility;
 }
 ::selection {
-  background: var(--accent-soft);
+  background: var(--sage);
+  color: #14221c;
 }
 .num {
-  font-variant-numeric: tabular-nums;
-  font-feature-settings: "tnum", "cv11";
+  font-variant-numeric: tabular-nums lining-nums;
+  font-feature-settings: "tnum", "lnum", "cv11";
 }
 .display {
   font-family: var(--font-serif);
   font-weight: 400;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.012em;
 }
 .eyebrow {
   font-size: 11px;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.09em;
   text-transform: uppercase;
   color: var(--ink-3);
   font-weight: 600;
 }
-.hairline {
-  border-color: var(--line);
-}
 .panel {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: 6px;
 }
-.focus-ring:focus-visible,
 button:focus-visible,
 a:focus-visible,
 input:focus-visible,
 select:focus-visible,
-textarea:focus-visible {
-  outline: 2px solid var(--accent);
+textarea:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--ink);
   outline-offset: 2px;
-  border-radius: 6px;
+  border-radius: 3px;
 }
 .scroll-thin {
   scrollbar-width: thin;
   scrollbar-color: var(--line-strong) transparent;
 }
 mark {
-  background: var(--accent-soft);
-  color: inherit;
-  border-radius: 2px;
+  background: var(--sage);
+  color: #14221c;
+  border-radius: 1px;
   padding: 0 1px;
 }
 @keyframes shimmer {
@@ -160,21 +164,18 @@ mark {
 .skeleton {
   background: linear-gradient(90deg, var(--surface-2) 0, var(--surface-3) 50%, var(--surface-2) 100%);
   background-size: 800px 100%;
-  animation: shimmer 1.4s infinite linear;
-  border-radius: 6px;
+  animation: shimmer 1.6s infinite linear;
+  border-radius: 3px;
 }
 @keyframes fade-in {
-  from { opacity: 0; transform: translateY(4px); }
-  to { opacity: 1; transform: none; }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 .fade-in {
-  animation: fade-in 180ms ease-out both;
+  animation: fade-in 120ms ease-out both;
 }
 @media (prefers-reduced-motion: reduce) {
   .fade-in, .skeleton { animation: none; }
 }
-.prose-monarch p { margin: 0.6em 0; line-height: 1.65; }
-.prose-monarch ul { list-style: disc; padding-left: 1.2em; margin: 0.5em 0; }
-.prose-monarch li { margin: 0.25em 0; line-height: 1.6; }
-.prose-monarch h3 { font-weight: 600; margin-top: 1em; }
-.prose-monarch strong { font-weight: 600; }
+.rule-t { border-top: 1px solid var(--line); }
+.rule-b { border-bottom: 1px solid var(--line); }
