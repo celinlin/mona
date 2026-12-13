@@ -14,7 +14,21 @@ const JOBS = ["sec_directory", "market_quotes", "macro", "news", "screener", "da
 
 async function main() {
   if (process.env.DATABASE_URL || process.env.POSTGRES_URL) {
-    console.log("snapshot: DATABASE_URL défini — instantané inutile, ignoré.");
+    // Persistent database (Supabase): apply the schema and load public data directly, so the first visitor
+    // after a deployment never waits for ingestion. Job locks prevent overlap with a refresh already running.
+    const { runJob } = await import("../src/lib/server/jobs/runner");
+    const { pub, migrate } = await import("../src/lib/server/db");
+    const db = await pub();
+    await migrate(db);
+    let ok = 0;
+    for (const id of JOBS) {
+      const t = Date.now();
+      const r = await runJob(id, "schedule").catch((e: unknown) => ({ status: "error", message: String(e), items: 0 }));
+      console.log(`seed [${id}] ${r.status} in ${((Date.now() - t) / 1000).toFixed(1)}s — items=${r.items ?? 0} ${r.message ?? ""}`);
+      if (r.status === "ok") ok++;
+    }
+    await db.close();
+    console.log(`seed: ${ok}/${JOBS.length} tâches réussies sur la base persistante.`);
     return;
   }
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "mona-snapshot-"));
