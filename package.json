@@ -12,7 +12,9 @@
     "typecheck": "tsc --noEmit -p .",
     "job": "NODE_USE_ENV_PROXY=1 node --conditions=react-server --import tsx scripts/job.ts",
     "db:migrate": "node --conditions=react-server --import tsx scripts/migrate.ts",
-    "postinstall": "node scripts/copy-duckdb.mjs"
+    "postinstall": "node scripts/copy-duckdb.mjs",
+    "snapshot": "NODE_USE_ENV_PROXY=1 node --conditions=react-server --import tsx scripts/snapshot.ts",
+    "vercel-build": "node --conditions=react-server --import tsx scripts/snapshot.ts && next build"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.16.0",

@@ -23,6 +23,8 @@ export interface Db extends Q {
   tx<T>(fn: (q: Q) => Promise<T>): Promise<T>;
   kind: "pglite" | "postgres";
   close(): Promise<void>;
+  /** PGlite only: gzip tarball of the data directory (used to build the public snapshot). */
+  dump?: () => Promise<Blob>;
 }
 
 export const dataRoot = () => process.env.MONA_DATA_DIR ?? path.join(process.cwd(), "data");
@@ -52,11 +54,15 @@ async function openPglite(): Promise<Db> {
   const { PGlite } = await import("@electric-sql/pglite");
   const memory = process.env.MONA_DB === "memory";
   let dir: string | undefined;
+  let loadDataDir: Blob | undefined;
   if (!memory) {
     dir = path.join(dataRoot(), "pg");
     fs.mkdirSync(dir, { recursive: true });
+    // Fresh instance: start from the public-data snapshot built at deploy time (scripts/snapshot.ts), if present.
+    const seed = snapshotPath();
+    if (!fs.existsSync(path.join(dir, "PG_VERSION")) && fs.existsSync(seed)) loadDataDir = new Blob([fs.readFileSync(seed)]);
   }
-  const pg = new PGlite(dir, { parsers: PARSERS });
+  const pg = new PGlite(dir, { parsers: PARSERS, ...(loadDataDir ? { loadDataDir } : {}) });
   await pg.waitReady;
   // parsers must be passed per query: the constructor option is not applied to timestamptz in this PGlite version
   const wrap = (x: { query: <T>(t: string, p?: unknown[], o?: unknown) => Promise<{ rows: T[] }> }): Q => ({
@@ -68,8 +74,12 @@ async function openPglite(): Promise<Db> {
     query: base.query,
     tx: (fn) => pg.transaction((t) => fn(wrap(t as never))),
     close: () => pg.close(),
+    dump: async () => (await pg.dumpDataDir("gzip")) as Blob,
   };
 }
+
+/** Public-data snapshot shipped with ephemeral deployments (never contains user data). */
+export const snapshotPath = () => process.env.MONA_SNAPSHOT ?? path.join(process.cwd(), "seed", "pg.tar.gz");
 
 async function openPostgres(url: string): Promise<Db> {
   const postgres = (await import("postgres")).default;
