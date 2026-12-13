@@ -32,7 +32,7 @@
     "jszip": "^3.10.2",
     "lucide-react": "^1.85.0",
     "mammoth": "^1.13.0",
-    "next": "15.5.29",
+    "next": "16.5.1",
     "papaparse": "^5.7.1",
     "postgres": "^4.3.0",
     "react": "19.1.0",
