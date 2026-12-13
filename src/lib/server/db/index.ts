@@ -105,6 +105,10 @@ async function openPostgres(url: string): Promise<Db> {
   const types = Object.fromEntries(
     Object.entries(PARSERS).map(([oid, parse]) => [`t${oid}`, { to: Number(oid), from: [Number(oid)], serialize: (x: unknown) => String(x), parse }]),
   );
+  // The app passes JSON already serialized ($n::jsonb with JSON.stringify), as PGlite expects. postgres.js would
+  // stringify it a second time and store a JSON *string*; keep strings as-is, serialize only real objects.
+  const json = { to: 3802, from: [114, 3802], serialize: (x: unknown) => (typeof x === "string" ? x : JSON.stringify(x)), parse: (x: string) => JSON.parse(x) };
+  Object.assign(types, { json });
   const sql = postgres(url, {
     prepare: false,
     max: Number(process.env.MONA_DB_POOL ?? 4),

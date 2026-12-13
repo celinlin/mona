@@ -47,14 +47,20 @@ export async function ingestNews() {
     (await q<{ id: string }>("select id from news_articles where fetched_at > now() - interval '30 days'")).map((r) => r.id),
   );
   const fresh = res.items.filter((it) => !existing.has(it.contentHash));
-  for (const it of fresh) {
+  // multi-row inserts: one round trip per 200 articles (matters against a remote database)
+  const articleRows = fresh.map((it) => {
     const feed = getFeed(it.feedId);
     const cats = categoriesOf(classifyItem(it, { feed }));
     const cos = linkEntities(it, directory).map((m) => ({ ticker: m.ticker, name: m.name }));
+    return [it.contentHash, it.feedId, it.sourceName, it.publisher, it.sourceKind, it.title, it.url, it.summary, it.author, it.language, it.publishedAt, it.fetchedAt, JSON.stringify(cats), JSON.stringify(cos)];
+  });
+  for (let i = 0; i < articleRows.length; i += 200) {
+    const chunk = articleRows.slice(i, i + 200);
+    const values = chunk.map((_, k) => `(${Array.from({ length: 14 }, (_, j) => `$${k * 14 + j + 1}${j >= 12 ? "::jsonb" : ""}`).join(",")})`).join(",");
     await q(
       `insert into news_articles (id, feed_id, source, publisher, kind, title, url, summary, author, language, published_at, fetched_at, categories, companies)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb,$14::jsonb) on conflict (id) do nothing`,
-      [it.contentHash, it.feedId, it.sourceName, it.publisher, it.sourceKind, it.title, it.url, it.summary, it.author, it.language, it.publishedAt, it.fetchedAt, JSON.stringify(cats), JSON.stringify(cos)],
+       values ${values} on conflict (id) do nothing`,
+      chunk.flat(),
     );
   }
 
@@ -95,27 +101,39 @@ export async function ingestNews() {
   });
   const names = new Map(directory.map((d) => [d.ticker, d.name]));
   await tx(async (t) => {
-    for (const { story: s, score, components } of ranked) {
+    const storyRows = ranked.map(({ story: s, score, components }) => [
+      s.id,
+      s.headline.title,
+      s.items.find((i) => i.url === s.headline.url)?.contentHash ?? null,
+      s.hasFeedDates ? s.firstSeenAt : null,
+      s.hasFeedDates ? s.latestAt : null,
+      JSON.stringify(s.categories),
+      JSON.stringify(s.companies.map((tk) => ({ ticker: tk, name: names.get(tk) }))),
+      s.sourceCount,
+      score,
+      JSON.stringify(components),
+    ]);
+    const cast = ["", "", "", "::timestamptz", "::timestamptz", "::jsonb", "::jsonb", "::int", "::float8", "::jsonb"];
+    for (let i = 0; i < storyRows.length; i += 200) {
+      const chunk = storyRows.slice(i, i + 200);
+      const values = chunk.map((_, k) => `(${cast.map((c, j) => `$${k * 10 + j + 1}${c}`).join(",")}, now())`).join(",");
       await t.query(
         `insert into news_stories (id, headline, headline_article_id, first_seen_at, latest_at, categories, companies, source_count, score, score_components, updated_at)
-         values ($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb,$8,$9,$10::jsonb, now())
+         values ${values}
          on conflict (id) do update set headline = excluded.headline, headline_article_id = excluded.headline_article_id, latest_at = excluded.latest_at,
            categories = excluded.categories, companies = excluded.companies, source_count = excluded.source_count, score = excluded.score,
            score_components = excluded.score_components, updated_at = now()`,
-        [
-          s.id,
-          s.headline.title,
-          s.items.find((i) => i.url === s.headline.url)?.contentHash ?? null,
-          s.hasFeedDates ? s.firstSeenAt : null,
-          s.hasFeedDates ? s.latestAt : null,
-          JSON.stringify(s.categories),
-          JSON.stringify(s.companies.map((tk) => ({ ticker: tk, name: names.get(tk) }))),
-          s.sourceCount,
-          score,
-          JSON.stringify(components),
-        ],
+        chunk.flat(),
       );
-      for (const it of s.items) await t.query("update news_articles set story_id = $1 where id = $2", [s.id, it.contentHash]);
+    }
+    // story membership: one statement per 500 links
+    const links = ranked.flatMap(({ story: s }) => s.items.map((it) => [s.id, it.contentHash] as const));
+    for (let i = 0; i < links.length; i += 500) {
+      const chunk = links.slice(i, i + 500);
+      await t.query(
+        `update news_articles a set story_id = v.story_id from (select unnest($1::text[]) story_id, unnest($2::text[]) id) v where a.id = v.id`,
+        [chunk.map((l) => l[0]), chunk.map((l) => l[1])],
+      );
     }
     await t.query("delete from news_stories where updated_at < now() - interval '7 days'");
   });
