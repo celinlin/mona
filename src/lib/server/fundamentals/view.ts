@@ -97,10 +97,18 @@ export async function valuation(c: CompanyRow): Promise<Valuation> {
   const warnings: string[] = [];
   let q: Awaited<ReturnType<typeof fetchYahoo>> = null;
   let error: string | undefined;
+  // SEC class shares use a dot (BRK.B → BRK-B on Yahoo); European symbols keep their market suffix (MC.PA)
+  const esef = c.source === "esef";
+  const symbol = esef ? (/^[A-Z0-9]{18}[0-9]{2}$/.test(c.ticker) ? null : c.ticker) : c.ticker.replace(".", "-");
   try {
-    q = await fetchYahoo(c.ticker.replace(".", "-"), "1y");
+    if (symbol) q = await fetchYahoo(symbol, "1y");
+    else error = "Aucune cotation identifiée pour cet émetteur.";
   } catch (e) {
     error = (e as Error).message;
+  }
+  // London quotes are in pence (GBp): convert to pounds before any multiple
+  if (q && (q.currency === "GBp" || q.currency === "GBX")) {
+    q = { ...q, currency: "GBP", price: q.price != null ? q.price / 100 : null, prev: q.prev != null ? q.prev / 100 : q.prev, spark: q.spark.map(([t, v]) => [t, v / 100] as [number, number]) };
   }
   // Freshness guard: a multiple must never mix today's price with a stale fundamental.
   const ref = latest(ttm.revenue) ?? latest(annual.revenue) ?? latest(annual.net_income);
@@ -114,7 +122,15 @@ export async function valuation(c: CompanyRow): Promise<Valuation> {
     return p;
   };
   const sh = latest(annual.shares_outstanding) ?? latest(ttm.shares_outstanding);
-  const shares = latest((await seriesFor(c, "quarterly")).shares_outstanding) ?? sh;
+  let shares = latest((await seriesFor(c, "quarterly")).shares_outstanding) ?? sh;
+  if (!shares && esef) {
+    // many European reports tag only the weighted average share count: usable, but stated as an approximation
+    const wa = latest(annual.shares_diluted);
+    if (wa?.value != null) {
+      shares = wa;
+      warnings.push(`Nombre d'actions en circulation non publié sous un concept standard : la capitalisation utilise le nombre moyen pondéré dilué d'actions de ${wa.period} (approximation).`);
+    }
+  }
   const rc = c.reporting_currency ?? "USD";
   const pc = q?.currency ?? null;
   let fx: Valuation["fx"] = null;
@@ -125,7 +141,7 @@ export async function valuation(c: CompanyRow): Promise<Valuation> {
     if (a && b) {
       conv = a.rate / b.rate;
       fx = { pair: `${rc}→${pc}`, rate: conv, date: a.date };
-      warnings.push(`Cotation en ${pc}, comptes en ${rc} : conversion au taux de référence BCE du ${a.date} (1 ${rc} = ${conv.toFixed(4)} ${pc}). Titre probablement coté sous forme d'ADR : le calcul suppose 1 ADR = 1 action ordinaire, ce que mona. ne peut pas vérifier automatiquement.`);
+      warnings.push(`Cotation en ${pc}, comptes en ${rc} : conversion au taux de référence BCE du ${a.date} (1 ${rc} = ${conv.toFixed(4)} ${pc}).${esef ? "" : " Titre probablement coté sous forme d'ADR : le calcul suppose 1 ADR = 1 action ordinaire, ce que mona. ne peut pas vérifier automatiquement."}`);
     } else {
       warnings.push(`Cotation en ${pc}, comptes en ${rc} : aucun taux BCE disponible — multiples non calculés.`);
     }

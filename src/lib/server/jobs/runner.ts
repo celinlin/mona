@@ -13,6 +13,7 @@ export type JobId =
   | "macro"
   | "news"
   | "sec_directory"
+  | "eu_directory"
   | "watchlist_filings"
   | "watchlist_facts"
   | "screener"
@@ -28,6 +29,7 @@ export const JOBS: Record<JobId, JobDef> = {
   market_quotes: { label: "Cours de marché", provider: "yahoo", cron: "17 */3 * * *", describe: "Indices, matières premières, cryptoactifs, secteurs (différé) + contrôle des valeurs atypiques.", manualMinIntervalMin: 10, maxMinutes: 10 },
   macro: { label: "Taux, inflation, devises", provider: "fred+ecb+bls+nyfed", cron: "41 5,17 * * *", describe: "BCE, FRED (relais BLS / Fed de New York) ; recoupement EUR/USD et Treasury 10 ans.", manualMinIntervalMin: 30, maxMinutes: 10 },
   sec_directory: { label: "Annuaire des émetteurs SEC", provider: "sec", cron: "23 4 * * 1", describe: "Tickers et CIK ; détection des changements de ticker.", manualMinIntervalMin: 720, maxMinutes: 10 },
+  eu_directory: { label: "Annuaire des émetteurs européens (ESEF)", provider: "esef", cron: "37 4 * * *", describe: "Sociétés cotées en Europe dont le rapport annuel ESEF figure au registre de XBRL International. Parcours complet une fois par semaine, repris là où il s'est arrêté si le registre est lent.", manualMinIntervalMin: 720, maxMinutes: 15 },
   watchlist_filings: { label: "Publications des sociétés suivies", provider: "sec", cron: "47 */6 * * *", describe: "10-K, 10-Q, 20-F, 6-K, 8-K des sociétés suivies ; préparation des alertes.", manualMinIntervalMin: 15, maxMinutes: 15 },
   watchlist_facts: { label: "Données financières des sociétés suivies", provider: "sec", cron: "53 6 * * *", describe: "Faits XBRL, recalcul des indicateurs, alertes de variation et de critères.", manualMinIntervalMin: 60, maxMinutes: 20 },
   screener: { label: "Univers du screener", provider: "sec", cron: "11 3 * * 0", describe: "Frames XBRL SEC (toutes sociétés) : indicateurs de l'univers filtrable.", manualMinIntervalMin: 1440, maxMinutes: 30 },
@@ -58,14 +60,38 @@ async function execute(job: JobId, runId: number): Promise<JobResult> {
       const { syncTickerDirectory } = await import("../providers/sec");
       return { status: "ok", message: "", items: await syncTickerDirectory() };
     }
+    case "eu_directory": {
+      const { syncEuDirectory } = await import("../providers/esef");
+      // resume an unfinished pass; start a new one only once a week
+      const prev = await one<{ checkpoint: { nextPage?: number } | null; status: string; finished_at: string | null }>(
+        "select checkpoint, status, finished_at from sync_runs where job = 'eu_directory' and id < $1 and status in ('ok','partial','error') order by id desc limit 1",
+        [runId],
+      );
+      const resume = prev?.checkpoint?.nextPage ?? null;
+      const lastFull = await one<{ finished_at: string }>("select finished_at from sync_runs where job = 'eu_directory' and status = 'ok' and items > 0 order by id desc limit 1");
+      if (!resume && lastFull && Date.now() - Date.parse(lastFull.finished_at) < 6 * 86400e3) return { status: "ok", message: "Annuaire à jour (parcours complet de moins de 7 jours).", items: 0 };
+      const save = (nextPage: number | null) => q("update sync_runs set checkpoint = $1::jsonb where id = $2", [JSON.stringify(nextPage ? { nextPage } : {}), runId]);
+      try {
+        const r = await syncEuDirectory({ startPage: resume ?? 1, budgetMs: (Number(process.env.MONA_EU_DIRECTORY_BUDGET_MIN) || JOBS.eu_directory.maxMinutes - 3) * 60e3, onPage: async (n) => void (await save(n)) });
+        await save(r.nextPage);
+        return r.nextPage
+          ? { status: "partial", message: `Parcours interrompu à la page ${r.nextPage} (délai) : reprise au prochain passage.`, items: r.items }
+          : { status: "ok", message: resume ? `Parcours terminé (reprise depuis la page ${resume}).` : "", items: r.items };
+      } catch (e) {
+        return { status: "error", message: `${(e as Error).message} — reprise au prochain passage.`, items: 0 };
+      }
+    }
     case "watchlist_filings": {
       const { syncCompanyProfile } = await import("../providers/sec");
       const { checkWatchlistAlerts } = await import("../alerts");
+      const { ensureEuCompany } = await import("../providers/esef");
       const cos = await q<{ id: number; cik: string }>("select distinct c.id, c.cik from watchlist_items w join companies c on c.id = w.company_id");
       const errs: string[] = [];
       for (const c of cos) {
         try {
-          await syncCompanyProfile(c.cik);
+          // European issuers: new annual reports are picked up from the ESEF registry (checked once a day at most)
+          if (c.cik.startsWith("LEI:")) await ensureEuCompany(c.cik.slice(4), { refreshAfterHours: 20, budgetMs: 120000 });
+          else await syncCompanyProfile(c.cik);
         } catch (e) {
           errs.push((e as Error).message);
         }
@@ -76,7 +102,7 @@ async function execute(job: JobId, runId: number): Promise<JobResult> {
     case "watchlist_facts": {
       const { syncCompanyFacts } = await import("../providers/sec");
       const { checkWatchlistAlerts } = await import("../alerts");
-      const cos = await q<{ id: number }>("select distinct c.id from watchlist_items w join companies c on c.id = w.company_id order by c.id");
+      const cos = await q<{ id: number }>("select distinct c.id from watchlist_items w join companies c on c.id = w.company_id where c.source = 'sec' order by c.id");
       // checkpoint: resume after the last company processed by an interrupted run
       const prev = await one<{ checkpoint: { lastId?: number } | null; status: string }>(
         "select checkpoint, status from sync_runs where job = 'watchlist_facts' and id < $1 order by id desc limit 1",

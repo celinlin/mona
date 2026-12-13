@@ -8,6 +8,7 @@ on:
     - cron: "17 */3 * * *"   # news + market_quotes
     - cron: "41 5,17 * * *"  # macro
     - cron: "23 4 * * 1"     # sec_directory
+    - cron: "37 4 * * *"     # eu_directory
     - cron: "47 */6 * * *"   # watchlist_filings
     - cron: "53 6 * * *"     # watchlist_facts
     - cron: "11 3 * * 0"     # screener

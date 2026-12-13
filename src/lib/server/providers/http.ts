@@ -27,6 +27,8 @@ const MIN_INTERVAL: Record<string, number> = {
   "data.sec.gov": 150,
   "www.sec.gov": 150,
   "query1.finance.yahoo.com": 120,
+  "filings.xbrl.org": 1500, // volunteer-run registry: stay well under its rate limit
+  "api.gleif.org": 250,
 };
 
 async function pace(host: string) {
@@ -88,6 +90,11 @@ export async function httpGet(
       const retryable = res.status === 429 || res.status >= 500;
       lastErr = new ProviderError(provider, `HTTP ${res.status} sur ${new URL(url).host}`, res.status, retryable);
       if (!retryable) throw lastErr;
+      if (res.status === 429 && attempt < retries) {
+        // honour the server's back-off (capped) instead of hammering it
+        const ra = Number(res.headers.get("retry-after"));
+        await new Promise((r) => setTimeout(r, Math.min(Number.isFinite(ra) && ra > 0 ? ra * 1000 : 3000 * 2 ** attempt, 20000)));
+      }
     } catch (e) {
       if (e instanceof ProviderError && !e.retryable) throw e;
       if (!(e instanceof ProviderError)) void recordUsage(provider, false);

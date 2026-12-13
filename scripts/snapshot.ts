@@ -1,7 +1,7 @@
 /**
  * Builds the public-data snapshot used by ephemeral deployments (Vercel without DATABASE_URL):
  * runs the public ingestion jobs against a fresh PGlite database, then writes seed/pg.tar.gz.
- * Only public, sourced data is included (quotes, macro series, news, SEC directory, screener universe);
+ * Only public, sourced data is included (quotes, macro series, news, SEC and European issuer directories, screener universe);
  * no user account or private table is populated. Each value keeps its real source date.
  * A failed source is simply missing from the snapshot (pages then show « Donnée indisponible »).
  *   npm run snapshot
@@ -10,7 +10,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-const JOBS = ["sec_directory", "market_quotes", "macro", "news", "screener", "daily_brief", "data_quality"] as const;
+const JOBS = ["sec_directory", "eu_directory", "market_quotes", "macro", "news", "screener", "daily_brief", "data_quality"] as const;
+
+// The European registry is slow: each build advances the issuer directory for a few minutes, the daily job finishes it.
+process.env.MONA_EU_DIRECTORY_BUDGET_MIN ??= "4";
 
 async function main() {
   if (process.env.DATABASE_URL || process.env.POSTGRES_URL) {

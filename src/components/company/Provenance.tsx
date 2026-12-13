@@ -28,7 +28,7 @@ function ProvNode({ p, currency, depth = 0 }: { p: Prov | null; currency: string
             <span>Chiffre révisé : publié initialement à {p.revision.originalValue.toLocaleString("fr-FR")} ({p.revision.originalForm}, déposé le {p.revision.originalFiled}). La valeur affichée est la plus récente.</span>
           </div>
         )}
-        <a href={p.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-accent hover:underline text-[12.5px]">Ouvrir le dépôt sur SEC EDGAR <ExternalLink size={12} /></a>
+        <a href={p.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-accent hover:underline text-[12.5px]">{p.url.includes("filings.xbrl.org") ? "Ouvrir le rapport annuel (ESEF)" : "Ouvrir le dépôt sur SEC EDGAR"} <ExternalLink size={12} /></a>
       </div>
     );
   }

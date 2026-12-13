@@ -20,6 +20,9 @@ export type CompanyRow = {
   website: string | null;
   facts_retrieved_at: string | null;
   filings_retrieved_at: string | null;
+  /** "sec" (EDGAR) or "esef" (European annual reports, filings.xbrl.org) */
+  source?: string | null;
+  lei?: string | null;
 };
 
 export async function getCompany(idOrTicker: number | string): Promise<CompanyRow | undefined> {
@@ -35,7 +38,12 @@ export async function fundamentals(company: CompanyRow): Promise<NormalizedFunda
   const hit = cache.get(key);
   if (hit && hit.at === company.facts_retrieved_at) return hit.data;
   const facts = await q<FactRow>("select taxonomy, concept, unit, value, period_start, period_end, form, accession, filed, fp from facts where company_id = $1", [company.id]);
-  const data = normalizeFacts(facts, { cik: company.cik, currency: company.reporting_currency, fyeMMDD: company.fiscal_year_end ?? "1231" });
+  let esef: Pick<Parameters<typeof normalizeFacts>[1], "source" | "urlFor"> = {};
+  if (company.source === "esef") {
+    const urls = new Map((await q<{ accession: string; url: string }>("select accession, url from filings where company_id = $1", [company.id])).map((r) => [r.accession, r.url]));
+    esef = { source: "Rapport annuel ESEF · filings.xbrl.org", urlFor: (a) => urls.get(a) ?? `https://filings.xbrl.org/filing/${encodeURIComponent(a)}` };
+  }
+  const data = normalizeFacts(facts, { cik: company.cik, currency: company.reporting_currency, fyeMMDD: company.fiscal_year_end ?? "1231", ...esef });
   cache.set(key, { at: company.facts_retrieved_at ?? "", data });
   return data;
 }
@@ -45,8 +53,11 @@ export async function seriesFor(company: CompanyRow, g: Granularity): Promise<Se
   return computeDerived(g === "annual" ? f.annual : g === "quarterly" ? f.quarterly : f.ttm, g);
 }
 
+/** URL parameter → company: SEC ticker first, then European issuers (listing symbol such as MC.PA, or LEI). */
 export async function loadCompany(ticker: string) {
-  const id = await ensureCompany(ticker);
+  const { euLeiFor, ensureEuCompany } = await import("../providers/esef");
+  const lei = await euLeiFor(ticker).catch(() => null);
+  const id = lei ? await ensureEuCompany(lei) : await ensureCompany(ticker);
   if (!id) return null;
   return (await getCompany(id))!;
 }
@@ -63,7 +74,7 @@ export async function filingsFor(companyId: number, limit = 60) {
     url: string;
   }>(
     `select * from filings where company_id = $1
-       and form in ('10-K','10-K/A','10-Q','10-Q/A','20-F','20-F/A','40-F','6-K','8-K','8-K/A','DEF 14A','S-1','424B4','SC 13D','SC 13G')
+       and form in ('10-K','10-K/A','10-Q','10-Q/A','20-F','20-F/A','40-F','6-K','8-K','8-K/A','DEF 14A','S-1','424B4','SC 13D','SC 13G','ESEF')
      order by filing_date desc limit $2`,
     [companyId, limit],
   );

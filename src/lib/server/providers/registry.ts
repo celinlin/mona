@@ -8,7 +8,7 @@ import "server-only";
 export type ProviderInfo = {
   id: string;
   name: string;
-  kind: "fundamentals" | "filings" | "market" | "macro" | "fx" | "news" | "ai" | "auth";
+  kind: "fundamentals" | "filings" | "market" | "macro" | "fx" | "news" | "ai" | "auth" | "reference";
   /** usage-accounting id in provider_usage (defaults to id) */
   usageId?: string;
   coverage: string;
@@ -29,6 +29,29 @@ export const PROVIDERS: ProviderInfo[] = [
     latency: "Données publiées par l'émetteur ; disponibles quelques minutes après le dépôt.",
     licence: "Domaine public (données gouvernementales US). Politique d'accès équitable : 10 requêtes/s, User-Agent identifié.",
     url: "https://www.sec.gov/edgar/sec-api-documentation",
+    enabled: () => true,
+    official: true,
+  },
+  {
+    id: "esef",
+    name: "filings.xbrl.org — rapports annuels européens au format ESEF",
+    kind: "fundamentals",
+    coverage:
+      "Sociétés cotées sur un marché réglementé de l'Union européenne (et rapports similaires du Royaume-Uni, de Norvège…) : états financiers IFRS des rapports annuels. Couverture incomplète : l'Allemagne n'y publie pas, et un rapport peut y arriver plusieurs mois après sa publication.",
+    latency: "Collecte par XBRL International à partir des registres nationaux (AMF, AFM, Consob…) : de quelques jours à plusieurs mois.",
+    licence: "Rapports publiés par les émetteurs, mis à disposition gratuitement par XBRL International. Accès modéré (une requête toutes les 1,5 s).",
+    url: "https://filings.xbrl.org/",
+    enabled: () => true,
+    official: false,
+  },
+  {
+    id: "gleif",
+    name: "GLEIF — identifiants LEI et codes ISIN",
+    kind: "reference",
+    coverage: "Correspondance entre l'identifiant légal (LEI) d'une société et ses codes ISIN, pour retrouver son action cotée.",
+    latency: "Mise à jour quotidienne.",
+    licence: "Données ouvertes (CC0).",
+    url: "https://www.gleif.org/en/lei-data/gleif-api",
     enabled: () => true,
     official: true,
   },

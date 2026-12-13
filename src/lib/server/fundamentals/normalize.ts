@@ -63,7 +63,14 @@ export type SeriesMap = Record<string, Point[]>;
 const DAY = 86400e3;
 const days = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / DAY);
 
-type Ctx = { cik: string; currency: string | null; fyeMMDD: string };
+type Ctx = {
+  cik: string;
+  currency: string | null;
+  fyeMMDD: string;
+  /** provenance label and filing link; defaults to SEC EDGAR */
+  source?: string;
+  urlFor?: (accession: string) => string;
+};
 
 export function filingUrl(cik: string, accession: string) {
   return `https://www.sec.gov/Archives/edgar/data/${Number(cik)}/${accession.replace(/-/g, "")}/${accession}-index.htm`;
@@ -129,13 +136,13 @@ function pickPerPeriod(facts: FactRow[], ctx: Ctx, def: ConceptDef) {
     const last = arr[arr.length - 1];
     const prov: ReportedProv = {
       kind: "reported",
-      source: "SEC EDGAR · XBRL",
+      source: ctx.source ?? "SEC EDGAR · XBRL",
       concept: `${last.taxonomy}:${last.concept}`,
       unit: last.unit,
       form: last.form,
       accession: last.accession,
       filed: last.filed,
-      url: filingUrl(ctx.cik, last.accession),
+      url: ctx.urlFor ? ctx.urlFor(last.accession) : filingUrl(ctx.cik, last.accession),
       periodStart: last.period_start,
       periodEnd: last.period_end,
     };

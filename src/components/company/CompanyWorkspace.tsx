@@ -77,6 +77,7 @@ export function CompanyWorkspace(props: {
   const demo = !signedIn;
   const meta = useMemo(() => Object.fromEntries(catalog.map((m) => [m.key, m])), [catalog]);
   const cur = c.reporting_currency;
+  const esef = c.source === "esef";
 
   const s = series[g];
   const n = g === "annual" ? win : win * 4;
@@ -146,7 +147,7 @@ export function CompanyWorkspace(props: {
             <span>Comptes en {cur ?? "?"} · {c.taxonomy === "ifrs-full" ? "IFRS" : "US GAAP"}</span>
             <span>Clôture {c.fiscal_year_end ? `${c.fiscal_year_end.slice(2)}/${c.fiscal_year_end.slice(0, 2)}` : "?"}</span>
           </div>
-          <div className="mt-1.5"><SourceTag provider="SEC EDGAR XBRL" retrievedAt={c.facts_retrieved_at} latency={props.coverage.lastFiled ? `dernier dépôt intégré le ${dateFr(props.coverage.lastFiled)}` : undefined} /></div>
+          <div className="mt-1.5"><SourceTag provider={esef ? "Rapport annuel ESEF · filings.xbrl.org" : "SEC EDGAR XBRL"} retrievedAt={c.facts_retrieved_at} latency={props.coverage.lastFiled ? `dernier dépôt intégré le ${dateFr(props.coverage.lastFiled)}` : undefined} /></div>
         </div>
         <div className="flex flex-wrap gap-2">
           {!demo && <button onClick={toggleWatch} className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-md border text-[13px] transition-colors ${watched ? "border-accent text-accent bg-accent-soft" : "border-line bg-surface text-ink-2 hover:text-ink"}`}>
@@ -207,11 +208,12 @@ export function CompanyWorkspace(props: {
               <section>
                 <h2 className="text-[13px] font-semibold uppercase tracking-wide text-ink-2 mb-3">Profil</h2>
                 <dl className="grid grid-cols-[130px_1fr] gap-y-2 text-[13.5px]">
-                  <dt className="text-ink-3">Activité (SIC)</dt><dd>{c.sic_description ?? "—"} {c.sic && <span className="text-ink-3">({c.sic})</span>}</dd>
-                  <dt className="text-ink-3">Siège</dt><dd>{c.country ?? "—"}</dd>
-                  <dt className="text-ink-3">Constitution</dt><dd>{c.state_of_incorporation ?? "—"}</dd>
+                  {!esef && (<><dt className="text-ink-3">Activité (SIC)</dt><dd>{c.sic_description ?? "—"} {c.sic && <span className="text-ink-3">({c.sic})</span>}</dd></>)}
+                  {c.exchange && (<><dt className="text-ink-3">Cotation</dt><dd>{c.exchange}</dd></>)}
+                  <dt className="text-ink-3">{esef ? "Pays du rapport" : "Siège"}</dt><dd>{c.country ?? "—"}</dd>
+                  {!esef && (<><dt className="text-ink-3">Constitution</dt><dd>{c.state_of_incorporation ?? "—"}</dd></>)}
                   <dt className="text-ink-3">Historique</dt><dd>{props.coverage.firstYear ? `FY${props.coverage.firstYear} → FY${props.coverage.lastYear}` : "—"}</dd>
-                  <dt className="text-ink-3">CIK</dt><dd className="font-mono text-[12.5px]">{c.cik}</dd>
+                  {esef ? (<><dt className="text-ink-3">LEI</dt><dd className="font-mono text-[12.5px]">{c.lei}</dd></>) : (<><dt className="text-ink-3">CIK</dt><dd className="font-mono text-[12.5px]">{c.cik}</dd></>)}
                   {c.website && (<><dt className="text-ink-3">Site</dt><dd><a href={c.website.startsWith("http") ? c.website : `https://${c.website}`} target="_blank" rel="noreferrer" className="hover:text-accent">{c.website}</a></dd></>)}
                 </dl>
               </section>
@@ -220,7 +222,8 @@ export function CompanyWorkspace(props: {
                 <p className="text-[13px] text-ink-2 mt-1.5 leading-relaxed">Source : rapport annuel, avec renvoi aux pages.</p>
                 <div className="mt-3 flex flex-wrap gap-2">
                   {(() => {
-                    const annual = props.filings.find((f) => ["10-K", "20-F", "40-F"].includes(f.form));
+                    const annual = props.filings.find((f) => ["10-K", "20-F", "40-F", "ESEF"].includes(f.form));
+                    if (esef) return annual ? <a href={annual.url} target="_blank" rel="noreferrer" className="text-[12.5px] text-accent hover:underline">Lire le rapport annuel {annual.report_date?.slice(0, 4)} (visionneuse officielle ESEF)</a> : <span className="text-[12.5px] text-ink-3">Aucun rapport annuel trouvé.</span>;
                     if (demo) return <a href={annual?.url} target="_blank" rel="noreferrer" className="text-[12.5px] text-accent hover:underline">{annual ? `Lire le ${annual.form} sur SEC EDGAR` : "Aucun rapport annuel SEC trouvé."}</a>;
                     return annual ? <ImportFilingButton ticker={c.ticker} accession={annual.accession} label={`Importer le ${annual.form} du ${dateFr(annual.filing_date)}`} /> : <span className="text-[12.5px] text-ink-3">Aucun rapport annuel SEC trouvé.</span>;
                   })()}
@@ -229,7 +232,7 @@ export function CompanyWorkspace(props: {
               </section>
               <section>
                 <h2 className="text-[13px] font-semibold uppercase tracking-wide text-ink-2 mb-3">Dernières publications</h2>
-                {props.filings.filter((f) => ["10-K", "10-Q", "20-F", "8-K", "6-K", "40-F"].includes(f.form)).slice(0, 5).map((f) => (
+                {props.filings.filter((f) => ["10-K", "10-Q", "20-F", "8-K", "6-K", "40-F", "ESEF"].includes(f.form)).slice(0, 5).map((f) => (
                   <a key={f.accession} href={f.url} target="_blank" rel="noreferrer" className="flex justify-between gap-3 py-2 border-b border-line last:border-0 text-[13px] hover:text-accent">
                     <span className="truncate">{f.label}</span><span className="text-ink-3 shrink-0">{dateFr(f.filing_date)}</span>
                   </a>
@@ -405,7 +408,7 @@ export function CompanyWorkspace(props: {
               <span>{!demo && ["10-K", "10-Q", "20-F", "40-F", "8-K", "6-K"].includes(f.form) && f.primary_document && <ImportFilingButton ticker={c.ticker} accession={f.accession} label="Importer" small />}</span>
             </div>
           ))}
-          <div className="px-4 py-2 text-[11.5px] text-ink-3">Source : SEC EDGAR, {props.filings.length} dépôts récents.</div>
+          <div className="px-4 py-2 text-[11.5px] text-ink-3">Source : {esef ? "registre ESEF de XBRL International (filings.xbrl.org)" : "SEC EDGAR"}, {props.filings.length} {esef ? "rapports" : "dépôts récents"}.</div>
         </div>
       )}
 
@@ -490,7 +493,7 @@ function ChartBuilder({ s, periods, start, catalog, cur, controls, onPoint, notR
           })
         )}
         {!chosen.length && <p className="text-ink-3 text-[14px]">Choisissez des séries à gauche.</p>}
-        <p className="text-[11.5px] text-ink-3">Ruptures : détection statistique déterministe (variation &gt; 2,2 écarts-types de l’historique affiché, ou changement de signe). <ExternalLink size={10} className="inline" /> Données SEC, ratios calculés par mona..</p>
+        <p className="text-[11.5px] text-ink-3">Ruptures : détection statistique déterministe (variation &gt; 2,2 écarts-types de l’historique affiché, ou changement de signe). <ExternalLink size={10} className="inline" /> Données publiées par la société, ratios calculés par mona..</p>
       </div>
     </div>
   );

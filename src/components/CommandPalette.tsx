@@ -67,7 +67,7 @@ export function CommandPalette({ open, onClose, onAsk, navigate }: { open: boole
               {res.companies.map((c) => (
                 <Command.Item key={c.ticker} value={`co:${c.ticker}`} onSelect={() => navigate(`/companies/${encodeURIComponent(c.ticker)}`)} className={item}>
                   <Building2 size={16} />
-                  <span className="font-mono text-[12.5px] w-16 text-ink">{c.ticker}</span>
+                  <span className="font-mono text-[12.5px] w-20 truncate text-ink">{c.ticker.length > 12 ? "LEI" : c.ticker}</span>
                   <span className="flex-1 truncate">{c.name}</span>
                   <span className="text-[12px] text-ink-3">{c.exchange}</span>
                 </Command.Item>

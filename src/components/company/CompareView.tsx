@@ -45,7 +45,7 @@ export function CompareView({ companies, catalog, errors }: { companies: Compare
 
   const save = async () => {
     const lines = metrics.map((k) => `${meta[k]?.label} : ${companies.map((c) => `${c.ticker} ${fmt(stats(c, k)?.last.v, meta[k]?.kind as Kind, c.currency)}`).join(" · ")}`);
-    await fetch("/api/journal", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "note", title: `Comparaison ${tickers.join(", ")}`, body: `${lines.join("\n")}\n\nLimites : ${limits.join(" ") || "aucune majeure"}\nLien : /companies/compare?t=${tickers.join(",")}\nSource : SEC EDGAR XBRL, ratios mona..`, attachments: [{ type: "comparison", tickers, metrics }] }) });
+    await fetch("/api/journal", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "note", title: `Comparaison ${tickers.join(", ")}`, body: `${lines.join("\n")}\n\nLimites : ${limits.join(" ") || "aucune majeure"}\nLien : /companies/compare?t=${tickers.join(",")}\nSources : SEC EDGAR XBRL et rapports annuels ESEF, ratios mona..`, attachments: [{ type: "comparison", tickers, metrics }] }) });
     setSaved(true);
   };
 
@@ -116,7 +116,7 @@ export function CompareView({ companies, catalog, errors }: { companies: Compare
               </tbody>
             </table>
           </div>
-          <p className="text-[11.5px] text-ink-3">En gras : meilleure valeur selon le sens de l’indicateur (constat, pas un jugement d’investissement). n. p. = non pertinent pour le secteur. Source : SEC EDGAR XBRL ; ratios calculés par le moteur mona..</p>
+          <p className="text-[11.5px] text-ink-3">En gras : meilleure valeur selon le sens de l’indicateur (constat, pas un jugement d’investissement). n. p. = non pertinent pour le secteur. Sources : SEC EDGAR (sociétés américaines et étrangères cotées aux États-Unis) et rapports annuels ESEF (sociétés européennes) ; ratios calculés par le moteur mona.. Les sociétés sont comparées dans leur propre devise de publication : les montants ne sont pas convertis, les ratios restent comparables.</p>
           <div className="grid md:grid-cols-2 gap-8">
             {metrics.filter((k) => meta[k]?.kind !== "currency" || new Set(companies.map((c) => c.currency)).size === 1).map((k) => (
               <section key={k}>

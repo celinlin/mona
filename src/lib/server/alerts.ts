@@ -3,10 +3,11 @@ import { asUser, q } from "./db";
 import { getCompany, seriesFor } from "./fundamentals/service";
 import { latest } from "./fundamentals/metrics";
 
-const RESULT_FORMS = new Set(["10-K", "10-Q", "20-F", "40-F", "6-K", "8-K", "10-K/A", "10-Q/A", "20-F/A"]);
+const RESULT_FORMS = new Set(["10-K", "10-Q", "20-F", "40-F", "6-K", "8-K", "10-K/A", "10-Q/A", "20-F/A", "ESEF"]);
 
 export const FORM_LABEL: Record<string, string> = {
   "10-K": "Rapport annuel (10-K)",
+  ESEF: "Rapport financier annuel (ESEF)",
   "10-Q": "Rapport trimestriel (10-Q)",
   "20-F": "Rapport annuel émetteur étranger (20-F)",
   "40-F": "Rapport annuel (40-F)",
@@ -52,7 +53,7 @@ export async function checkWatchlistAlerts(scope: "filings" | "facts"): Promise<
       for (const f of fs) {
         if (!RESULT_FORMS.has(f.form)) continue;
         if (f.form === "8-K" && !/(2\.02|5\.02|1\.01|2\.01|8\.01)/.test(f.items ?? "")) continue;
-        await insert(it, { kind: "filing", title: `${it.ticker} — ${describeFiling(f.form, f.items)}`, body: `Déposé le ${f.filing_date} auprès de la SEC.`, url: f.url, key: `filing:${f.accession}` });
+        await insert(it, { kind: "filing", title: `${it.ticker} — ${describeFiling(f.form, f.items)}`, body: f.form === "ESEF" ? `Rapport annuel publié le ${f.filing_date} (registre ESEF).` : `Déposé le ${f.filing_date} auprès de la SEC.`, url: f.url, key: `filing:${f.accession}` });
       }
     } else {
       const c = await getCompany(it.company_id);

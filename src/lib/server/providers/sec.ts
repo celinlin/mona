@@ -13,7 +13,7 @@ export const secFilingUrl = (cik: string | number, accession: string, doc?: stri
 };
 
 /** Insert many rows with one statement per batch (Postgres max 65535 params). */
-async function batchInsert(t: { query: (s: string, p?: unknown[]) => Promise<unknown[]> }, table: string, cols: string[], rows: unknown[][], suffix = "") {
+export async function batchInsert(t: { query: (s: string, p?: unknown[]) => Promise<unknown[]> }, table: string, cols: string[], rows: unknown[][], suffix = "") {
   const per = Math.max(1, Math.floor(60000 / cols.length));
   for (let i = 0; i < rows.length; i += per) {
     const chunk = rows.slice(i, i + per);
@@ -166,6 +166,10 @@ export async function ensureCompany(ticker: string, { refreshAfterHours = 24 } =
   await ensureTickerDirectory();
   const T = ticker.toUpperCase();
   let row = await one<{ id: number; cik: string; facts_retrieved_at: string | null }>("select id, cik, facts_retrieved_at from companies where ticker = $1", [T]);
+  if (row?.cik.startsWith("LEI:")) {
+    const { ensureEuCompany } = await import("./esef");
+    return ensureEuCompany(row.cik.slice(4));
+  }
   if (!row) {
     const dir = await one<{ cik: string }>("select cik from ticker_directory where ticker = $1", [T]);
     if (!dir) return null;
