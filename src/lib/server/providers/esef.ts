@@ -304,11 +304,14 @@ export async function ensureEuCompany(lei: string, { refreshAfterHours = 24 * 7,
       });
       row.facts_retrieved_at = new Date().toISOString();
     } catch (e) {
-      pending++;
       errors.push(`${f.period_end} : ${(e as Error).message}`);
     }
   }
-  if (!pending) await q("update companies set filings_retrieved_at = now() where id = $1", [id]);
+  // reports skipped for time are fetched at the next visit; a failed report is retried 6 hours later, not on every visit
+  if (!pending) {
+    const retryInH = errors.length ? Math.min(6, refreshAfterHours) : refreshAfterHours;
+    await q("update companies set filings_retrieved_at = now() - ($1 || ' hours')::interval where id = $2", [String(refreshAfterHours - retryInH), id]);
+  }
   if (rejected) await recordCheck("fundamentals", cik, "schema", "warn", `${rejected} fait(s) ESEF rejeté(s) : valeur non numérique ou période invalide.`);
   if (errors.length) await recordCheck("fundamentals", cik, "stale", "warn", `Rapport(s) ESEF non chargé(s) : ${errors.join(" · ").slice(0, 400)}`);
   if (!row.facts_retrieved_at && errors.length) throw new Error(errors[0]);
