@@ -194,7 +194,7 @@ export function AnalyticsWorkspace() {
       <PageHeader
         eyebrow="Analytics"
         title="Atelier d’analyse"
-        sub={<>Importez des tableaux (CSV, TSV, Parquet, JSON, Excel) et analysez-les : SQL, statistiques, corrélations, régressions, anomalies, projections. <span className="inline-flex items-center gap-1 text-ink"><Lock size={12} className="shrink-0" /> Tout s’exécute dans votre navigateur : vos fichiers ne quittent pas cet appareil.</span></>}
+        sub={<span className="inline-flex items-center gap-1"><Lock size={12} className="shrink-0" /> CSV, Parquet, JSON, Excel. Traitement local : les fichiers ne quittent pas votre navigateur.</span>}
         right={<EngineBadge engine={engine} />}
       />
 

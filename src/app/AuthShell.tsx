@@ -12,10 +12,10 @@ export function AuthShell({ title, subtitle, children }: { title: string; subtit
           <span className="text-[12px] text-[#b5c3b9] tracking-wide">Beyond the numbers.</span>
         </Link>
         <div className="max-w-md space-y-4 text-[14.5px] leading-relaxed text-[#d4dbd6]">
-          <p>Votre compte donne accès à un espace strictement personnel : watchlist, portefeuille, documents, notes et analyses.</p>
-          <p>Chaque ligne est rattachée à votre identifiant et protégée par les règles de sécurité de la base de données. Les données publiques (marchés, entreprises, actualités) restent consultables sans compte.</p>
+          <p>Portefeuille, watchlist, documents et notes, visibles par vous uniquement.</p>
+          <p>Marchés, entreprises et actualités restent consultables sans compte.</p>
         </div>
-        <p className="text-[12px] text-[#8fa197]">Financial Intelligence & Research — outil d&apos;analyse personnel, pas un conseil en investissement.</p>
+        <p className="text-[12px] text-[#8fa197]">Outil d&apos;analyse personnel. Pas un conseil en investissement.</p>
       </section>
       <section className="flex items-center justify-center p-6">
         <div className="w-full max-w-sm">

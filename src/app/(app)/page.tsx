@@ -5,7 +5,6 @@ import { getMacro, getQuotes, type Quote } from "@/lib/server/providers/market";
 import { lastSuccess } from "@/lib/server/jobs/runner";
 import { Sparkline } from "@/components/charts";
 import { StatusTag } from "@/components/Verification";
-import { AskButton } from "@/components/AskButton";
 import { ago, dateFr, price, signedPct } from "@/lib/format";
 
 export const metadata = { title: "Today" };
@@ -74,7 +73,6 @@ function Story({ s, lead = false, since }: { s: StoryRow; lead?: boolean; since:
       {(lead || s.articles[0]?.summary) && s.articles.find((a) => a.summary) && (
         <p className={`${lead ? "text-[15px]" : "text-[13.5px]"} text-ink-2 mt-1.5 leading-relaxed`}>
           {s.articles.find((a) => a.summary)!.summary}
-          <span className="text-ink-3"> — extrait fourni par {s.articles.find((a) => a.summary)!.source}</span>
         </p>
       )}
       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px]">
@@ -88,7 +86,6 @@ function Story({ s, lead = false, since }: { s: StoryRow; lead?: boolean; since:
             Aussi : {a.source}
           </a>
         ))}
-        <AskButton variant="link" label="Pourquoi est-ce important ?" q={`Pourquoi cette actualité est-elle importante : « ${s.headline} » ? Distingue les faits rapportés par les sources des effets possibles.`} />
       </div>
     </article>
   );
@@ -130,7 +127,7 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
           <h1 className="display text-[40px] md:text-[48px] leading-none mt-2">Today</h1>
         </div>
         <div className="text-[12px] text-ink-3 md:text-right leading-relaxed">
-          Cours actualisés {quotesAt ? ago(quotesAt) : "— jamais"} · différés, jamais en temps réel
+          Cours différés · {quotesAt ? `mis à jour ${ago(quotesAt)}` : "non chargés"}
           {user && (
             <div>
               {since ? <>Depuis votre dernière visite ({fmtTime(since)}) : <span className="text-ink font-medium">{newCount} élément{newCount > 1 ? "s" : ""} nouveau{newCount > 1 ? "x" : ""}</span></> : "Première visite"}
@@ -159,7 +156,6 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
         <section aria-labelledby="top-stories">
           <div className="flex items-baseline justify-between gap-4 mb-3">
             <h2 id="top-stories" className="eyebrow !text-ink">Top stories</h2>
-            <span className="text-[11.5px] text-ink-3">Titres et extraits tels que publiés par les sources · regroupés par sujet</span>
           </div>
           <div className="flex gap-1 overflow-x-auto scroll-thin pb-3 mb-2 -mx-1 px-1">
             {TOPICS.map(([id, label]) => (

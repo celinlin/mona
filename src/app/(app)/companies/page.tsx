@@ -21,7 +21,7 @@ export default async function Companies() {
     <div className="max-w-[1100px] mx-auto">
       <PageHeader
         title="Companies"
-        sub="Toute société déposant ses comptes à la SEC (environ 10 000 émetteurs, dont les sociétés européennes en 20-F). Pour un émetteur uniquement européen, importez ses rapports dans Research : ils sont analysés page par page, avec références."
+        sub="Environ 10 000 émetteurs déposant à la SEC, 20-F compris."
         right={<Link href="/companies/compare?t=MSFT,GOOGL,AMZN" className="inline-flex items-center h-9 px-3 rounded-md border border-line text-[13px] hover:border-line-strong">Comparer des sociétés</Link>}
       />
       <CompanySearch />

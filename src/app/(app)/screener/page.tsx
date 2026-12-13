@@ -38,10 +38,10 @@ export default async function Screener({ searchParams }: { searchParams: Promise
     <div className="max-w-[1320px] mx-auto">
       <PageHeader
         title="Screener"
-        sub="Univers construit à partir des données XBRL publiées à la SEC (frames annuelles). Les critères en langage courant sont traduits par des règles déterministes, affichées et modifiables — aucune IA n'intervient dans le filtrage."
+        sub="Données XBRL de la SEC, exercices annuels."
       />
       {!r.universe ? (
-        <Empty title="Donnée indisponible">L&apos;univers du screener n&apos;a pas encore été constitué. Il est actualisé chaque semaine par une tâche planifiée (environ 30 requêtes à SEC EDGAR).</Empty>
+        <Empty title="Donnée indisponible">Univers en cours de constitution, réessayez dans une minute.</Empty>
       ) : (
         <>
           <form action="/screener" className="flex flex-col sm:flex-row gap-2 mb-3">

@@ -36,7 +36,7 @@ export default async function Settings() {
 
   return (
     <div className="max-w-[1100px] mx-auto space-y-14">
-      <PageHeader title="Settings" sub={`Connecté en tant que ${user.email}. Santé des données, sources, synchronisations, confidentialité et compte.`} />
+      <PageHeader title="Settings" sub={user.email ?? undefined} />
 
       <Section title="Santé des données">
         <div className="grid grid-cols-2 md:grid-cols-4 rule-t rule-b">

@@ -58,7 +58,6 @@ export default async function Portfolio({ searchParams }: { searchParams: Promis
     <div className="max-w-[1240px] mx-auto">
       <PageHeader
         title="Portfolio"
-        sub="Espace privé : vos transactions, positions, sociétés suivies et alertes ne sont visibles que par vous (règles de sécurité appliquées par la base de données)."
         right={tab === "watchlist" ? <SyncButton job="watchlist_filings" label="Vérifier les publications" /> : undefined}
       />
       <nav className="flex gap-1 rule-b mb-8" aria-label="Sections">

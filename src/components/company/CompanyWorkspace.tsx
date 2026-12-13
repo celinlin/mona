@@ -216,8 +216,8 @@ export function CompanyWorkspace(props: {
                 </dl>
               </section>
               <section className="rounded-md border border-line p-4 bg-surface">
-                <h2 className="text-[14px] font-medium">Business model, segments, concurrents, gouvernance, risques</h2>
-                <p className="text-[13px] text-ink-2 mt-1.5 leading-relaxed">Ces informations qualitatives ne figurent pas dans les données XBRL. mona. les extrait du rapport annuel lui-même, avec référence aux pages : importez le dernier dépôt en un clic, puis interrogez-le.</p>
+                <h2 className="text-[14px] font-medium">Activité, segments, risques</h2>
+                <p className="text-[13px] text-ink-2 mt-1.5 leading-relaxed">Source : rapport annuel, avec renvoi aux pages.</p>
                 <div className="mt-3 flex flex-wrap gap-2">
                   {(() => {
                     const annual = props.filings.find((f) => ["10-K", "20-F", "40-F"].includes(f.form));

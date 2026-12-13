@@ -24,7 +24,7 @@ export default async function Research({ searchParams }: { searchParams: Promise
   const { q: query, tab = "documents" } = await searchParams;
   return (
     <div className="max-w-[1240px] mx-auto">
-      <PageHeader eyebrow="Espace privé" title="Research" sub="Vos documents, votre journal et vos analyses. Isolés par compte au niveau de la base de données." />
+      <PageHeader title="Research" />
       <div className="flex gap-1 rule-b mb-8 overflow-x-auto scroll-thin" role="tablist">
         {TABS.map(([id, label]) => (
           <Link key={id} href={`/research?tab=${id}`} role="tab" aria-selected={tab === id} className={`shrink-0 h-10 px-3 text-[13.5px] border-b-2 -mb-px flex items-center ${tab === id ? "border-ink text-ink font-medium" : "border-transparent text-ink-2 hover:text-ink"}`}>

@@ -38,11 +38,11 @@ export default async function Markets({ searchParams }: { searchParams: Promise<
       <section className="mt-14 pt-6 rule-t grid md:grid-cols-2 gap-8 text-[13px] text-ink-2 leading-relaxed">
         <div>
           <h2 className="font-medium text-ink mb-1.5">Non couvert</h2>
-          <p>Calendrier des résultats, consensus et estimations d&apos;analystes : aucune source gratuite et autorisée n&apos;est connectée. mona. n&apos;affiche pas de données de substitution. Les publications réelles des sociétés (10-K, 10-Q, 8-K) proviennent de SEC EDGAR.</p>
+          <p>Calendrier des résultats, consensus et estimations d&apos;analystes.</p>
         </div>
         <div>
           <h2 className="font-medium text-ink mb-1.5">Sources</h2>
-          <p>Cours : Yahoo Finance (différé, non officiel, source secondaire). Taux et inflation : FRED, BLS, NY Fed, BCE (sources primaires). Les écarts entre sources sont signalés « Donnée contradictoire ». Détails dans Réglages → Santé des données.</p>
+          <p>Cours : Yahoo Finance, différé. Taux et inflation : FRED, BLS, NY Fed, BCE.</p>
         </div>
       </section>
     </div>

@@ -24,7 +24,7 @@ export default async function Compare({ searchParams }: { searchParams: Promise<
   );
   return (
     <div className="max-w-[1240px] mx-auto">
-      <PageHeader title="Ce qui a changé" sub="Comparaison déterministe : chiffres extraits, risques apparus ou disparus, guidance et formulations modifiées. Chaque élément renvoie à sa page dans chaque document." right={<AskButton label="Analyser les différences" q="Quelles sont les principales différences entre ces publications et que signifient-elles ?" scope={{ documentIds: [A.id, B.id], label: "2 documents comparés" }} />} />
+      <PageHeader title="Ce qui a changé" sub="Chiffres, risques et guidance, avec renvoi aux pages." right={<AskButton label="Analyser les différences" q="Quelles sont les principales différences entre ces publications et que signifient-elles ?" scope={{ documentIds: [A.id, B.id], label: "2 documents comparés" }} />} />
       <div className="grid md:grid-cols-2 gap-4 mb-10">{head(A)}{head(B)}</div>
 
       <Section title="Chiffres modifiés" className="mb-10">

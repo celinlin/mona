@@ -21,7 +21,7 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
   }
   return (
     <div className="max-w-[1240px] mx-auto">
-      <PageHeader title="Comparer des entreprises" sub="Comparaison normalisée sur les exercices publiés. Les limites de comparabilité (devises, clôtures, référentiels, secteurs) sont signalées." />
+      <PageHeader title="Comparer des entreprises" sub="Exercices publiés, écarts de comparabilité signalés." />
       <CompareView companies={companies} catalog={metricCatalog()} errors={errors} />
     </div>
   );
