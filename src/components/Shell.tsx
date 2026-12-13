@@ -129,7 +129,7 @@ export function Shell({ user, unread, authAvailable, children }: { user: { name:
       <LogIn size={14} /> Se connecter
     </Link>
   ) : (
-    <p className="text-[11.5px] text-ink-3 leading-snug">Connexion non configurée sur cette instance (voir Settings).</p>
+    <p className="text-[11.5px] text-ink-3 leading-snug">Connexion bientôt disponible.</p>
   );
 
   return (

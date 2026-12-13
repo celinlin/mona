@@ -28,7 +28,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
       )}
       {mode === "none" && (
         <p className="text-[14px] text-ink-2 leading-relaxed">
-          La connexion n&apos;est pas configurée sur cette instance. Renseignez NEXT_PUBLIC_SUPABASE_URL et NEXT_PUBLIC_SUPABASE_ANON_KEY (voir README). Les pages publiques restent accessibles.
+          La connexion avec Google arrive bientôt. Marchés, entreprises, screener et actualités sont déjà accessibles sans compte.
         </p>
       )}
       <Link href="/" className="block mt-8 text-[13px] text-ink-3 hover:text-ink">← Retour à Today</Link>
