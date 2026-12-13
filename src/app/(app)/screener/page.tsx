@@ -6,7 +6,7 @@ import { PageHeader, Empty } from "@/components/ui";
 import { dateFr } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Screener d'actions", description: "Filtrez les sociétés cotées par croissance, marges, rentabilité et endettement, à partir des données XBRL de la SEC.", alternates: { canonical: "/screener" } };
+export const metadata = { title: "Filtre d'actions", description: "Filtrez les sociétés cotées par croissance, marges, rentabilité et endettement, à partir des données XBRL de la SEC.", alternates: { canonical: "/screener" } };
 
 const COLS: MetricKey[] = ["revenue", "revenue_growth_yoy", "operating_margin", "net_margin", "roe", "fcf_margin", "debt_to_equity"];
 const COMPONENT_LABEL: Record<string, string> = { quality: "Qualité", growth: "Croissance", profitability: "Rentabilité", balanceSheet: "Bilan", valuation: "Valorisation" };
@@ -37,8 +37,13 @@ export default async function Screener({ searchParams }: { searchParams: Promise
   return (
     <div className="max-w-[1320px] mx-auto">
       <PageHeader
-        title="Screener"
-        sub="Données XBRL de la SEC, exercices annuels."
+        title="Filtre d'actions"
+        sub={
+          <>
+            Trouvez des entreprises cotées selon vos critères : croissance, rentabilité, endettement. Le classement est un calcul à partir des comptes annuels publiés
+            à la SEC, pas une recommandation d&apos;achat. Un terme vous échappe ? <Link href="/lexique" className="underline underline-offset-2 text-ink">Voir le lexique</Link>.
+          </>
+        }
       />
       {!r.universe ? (
         <Empty title="Donnée indisponible">Univers en cours de constitution, réessayez dans une minute.</Empty>

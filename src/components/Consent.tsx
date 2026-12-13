@@ -50,7 +50,7 @@ export function ConsentManager() {
         <div role="dialog" aria-modal="false" aria-labelledby="consent-title" className="fixed z-[60] inset-x-3 bottom-3 sm:left-auto sm:right-5 sm:bottom-5 sm:max-w-[400px] rounded-lg border border-line bg-surface shadow-lg p-4 fade-in">
           <h2 id="consent-title" className="text-[14px] font-medium text-ink">Cookies et mesure d&apos;audience</h2>
           <p className="text-[13px] text-ink-2 mt-1.5 leading-relaxed">
-            La connexion utilise des cookies indispensables. Avec votre accord, nous mesurons aussi l&apos;audience de façon anonyme (Vercel Web Analytics, sans cookie ni suivi publicitaire).{" "}
+            La connexion utilise des cookies indispensables. Avec votre accord, nous comptons aussi les visites, de façon anonyme, avec l&apos;outil de notre hébergeur Vercel : sans cookie ni publicité.{" "}
             <Link href="/confidentialite#cookies" className="underline underline-offset-2 text-ink">En savoir plus</Link>
           </p>
           <div className="flex gap-2 mt-3.5">

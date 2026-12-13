@@ -15,7 +15,7 @@ export const metadata = { title: "Portefeuille", robots: { index: false, follow:
 
 const TABS = [
   ["positions", "Positions & performance"],
-  ["watchlist", "Watchlist & alertes"],
+  ["watchlist", "Liste de suivi et alertes"],
 ] as const;
 
 async function watchRows(userId: string): Promise<WatchRow[]> {
@@ -57,7 +57,7 @@ export default async function Portfolio({ searchParams }: { searchParams: Promis
   return (
     <div className="max-w-[1240px] mx-auto">
       <PageHeader
-        title="Portfolio"
+        title="Portefeuille"
         right={tab === "watchlist" ? <SyncButton job="watchlist_filings" label="Vérifier les publications" /> : undefined}
       />
       <nav className="flex gap-1 rule-b mb-8" aria-label="Sections">

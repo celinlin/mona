@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { currentUser } from "@/lib/server/auth";
 import { getMacro, getQuotes } from "@/lib/server/providers/market";
 import { JOBS, lastRuns, nextRun } from "@/lib/server/jobs/runner";
@@ -18,8 +19,8 @@ export default async function Markets({ searchParams }: { searchParams: Promise<
     <div className="max-w-[1240px] mx-auto">
       <header className="flex flex-wrap items-end justify-between gap-4 pb-5 mb-8 rule-b">
         <div>
-          <h1 className="display text-[40px] leading-none">Markets</h1>
-          <p className="text-ink-2 text-[14.5px] mt-2 max-w-2xl">Indices, secteurs, taux, inflation, devises, matières premières et cryptoactifs. Chaque valeur indique sa source, sa date d&apos;observation et sa latence. Les cours sont différés : aucune donnée n&apos;est présentée comme « en direct ».</p>
+          <h1 className="display text-[40px] leading-none">Marchés</h1>
+          <p className="text-ink-2 text-[14.5px] mt-2 max-w-2xl">Les grands indicateurs de l&apos;économie et de la Bourse : indices, secteurs, taux d&apos;intérêt, inflation, devises, matières premières et cryptoactifs. Chaque valeur indique sa source et sa date. Les cours ne sont pas en temps réel : ils sont actualisés plusieurs fois par jour. Un terme vous échappe ? <Link href="/lexique" className="underline underline-offset-2 text-ink">Voir le lexique</Link>.</p>
         </div>
         <div className="text-right text-[12px] text-ink-3 space-y-1">
           <div>Cours : {q?.finished_at ? `synchronisés le ${dateFr(q.finished_at, true)}` : "jamais synchronisés"}{q && q.status !== "ok" ? <span className="text-warn"> · {q.status === "error" ? "Synchronisation en échec" : q.status}</span> : null}</div>

@@ -24,7 +24,7 @@ export default async function Compare({ searchParams }: { searchParams: Promise<
   );
   return (
     <div className="max-w-[1240px] mx-auto">
-      <PageHeader title="Ce qui a changé" sub="Chiffres, risques et guidance, avec renvoi aux pages." right={<AskButton label="Analyser les différences" q="Quelles sont les principales différences entre ces publications et que signifient-elles ?" scope={{ documentIds: [A.id, B.id], label: "2 documents comparés" }} />} />
+      <PageHeader title="Ce qui a changé" sub="Chiffres, risques et prévisions de la direction, avec renvoi aux pages." right={<AskButton label="Analyser les différences" q="Quelles sont les principales différences entre ces publications et que signifient-elles ?" scope={{ documentIds: [A.id, B.id], label: "2 documents comparés" }} />} />
       <div className="grid md:grid-cols-2 gap-4 mb-10">{head(A)}{head(B)}</div>
 
       <Section title="Chiffres modifiés" className="mb-10">
@@ -59,7 +59,7 @@ export default async function Compare({ searchParams }: { searchParams: Promise<
         </Section>
       </div>
 
-      <Section title="Guidance & perspectives" className="mb-10">
+      <Section title="Prévisions de la direction" className="mb-10">
         <div className="space-y-3">
           {d.guidance.map((g, i) => (
             <div key={i} className="grid md:grid-cols-2 gap-3 rounded-md border border-line bg-surface p-3">

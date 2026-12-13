@@ -20,8 +20,8 @@ export default async function Companies() {
   return (
     <div className="max-w-[1100px] mx-auto">
       <PageHeader
-        title="Companies"
-        sub="Environ 10 000 émetteurs déposant à la SEC, 20-F compris."
+        title="Entreprises"
+        sub="Les comptes publiés par environ 10 000 sociétés cotées aux États-Unis, y compris des sociétés étrangères. Source : la SEC, le régulateur de la Bourse américaine."
         right={<Link href="/companies/compare?t=MSFT,GOOGL,AMZN" className="inline-flex items-center h-9 px-3 rounded-md border border-line text-[13px] hover:border-line-strong">Comparer des sociétés</Link>}
       />
       <CompanySearch />

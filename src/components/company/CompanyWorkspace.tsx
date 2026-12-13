@@ -335,7 +335,7 @@ export function CompanyWorkspace(props: {
               <dt className="text-ink-3">Valeur d’entreprise</dt><dd className="num">{fmt(v.ev, "currency", v.priceCurrency)} <span className="text-ink-3 text-[11.5px]">= capi. + dette brute − trésorerie − placements CT</span></dd>
               {v.fx && (<><dt className="text-ink-3">Conversion</dt><dd className="num">{v.fx.pair} {v.fx.rate.toFixed(4)} (BCE, {v.fx.date})</dd></>)}
             </dl>
-            <p className="text-[11.5px] text-ink-3 mt-4">Les multiples sont des constats à une date donnée, pas des recommandations. Pour des projections, utilisez Analytics : chaque hypothèse y est saisie par vous et affichée comme telle.</p>
+            <p className="text-[11.5px] text-ink-3 mt-4">Les multiples sont des constats à une date donnée, pas des recommandations. Pour des projections, utilisez Analyse de fichiers : chaque hypothèse y est saisie par vous et affichée comme telle.</p>
           </section>
           <section>
             <h2 className="text-[13px] font-semibold uppercase tracking-wide text-ink-2 mb-3">Cours sur 1 an</h2>

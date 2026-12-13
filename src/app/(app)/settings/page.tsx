@@ -36,7 +36,7 @@ export default async function Settings() {
 
   return (
     <div className="max-w-[1100px] mx-auto space-y-14">
-      <PageHeader title="Settings" sub={user.email ?? undefined} />
+      <PageHeader title="Paramètres" sub={user.email ?? undefined} />
 
       <Section title="Santé des données">
         <div className="grid grid-cols-2 md:grid-cols-4 rule-t rule-b">
@@ -162,8 +162,8 @@ export default async function Settings() {
       <Section title="Confidentialité">
         <PrivacyToggles aiSendDocuments={aiSend} aiEnabled={aiOn} aiConfigured={aiConfigured} />
         <div className="text-[12.5px] text-ink-2 mt-4 space-y-1.5 leading-relaxed max-w-3xl">
-          <p><strong className="font-medium text-ink">Où sont vos données.</strong> {mode === "supabase" ? "Vos documents, notes, transactions et réglages sont stockés dans la base Supabase de cette instance (stockage privé, accès limité à votre compte par des règles de sécurité de la base)." : "Vos données privées sont stockées dans la base locale de cette instance."} Les fichiers importés dans Analytics restent dans votre navigateur (IndexedDB) et ne sont jamais envoyés au serveur.</p>
-          <p>À la déconnexion, les caches locaux de mona. (stockage du navigateur, Cache Storage) sont effacés de cet appareil. Les jeux de données que vous avez choisi de « conserver sur cet appareil » dans Analytics restent dans votre navigateur jusqu&apos;à ce que vous les supprimiez (bouton « Tout effacer »).</p>
+          <p><strong className="font-medium text-ink">Où sont vos données.</strong> {mode === "supabase" ? "Vos documents, notes, transactions et réglages sont stockés dans la base Supabase de cette instance (stockage privé, accès limité à votre compte par des règles de sécurité de la base)." : "Vos données privées sont stockées dans la base locale de cette instance."} Les fichiers importés dans Analyse de fichiers restent dans votre navigateur (IndexedDB) et ne sont jamais envoyés au serveur.</p>
+          <p>À la déconnexion, les caches locaux de mona. (stockage du navigateur, Cache Storage) sont effacés de cet appareil. Les jeux de données que vous avez choisi de « conserver sur cet appareil » dans Analyse de fichiers restent dans votre navigateur jusqu&apos;à ce que vous les supprimiez (bouton « Tout effacer »).</p>
         </div>
       </Section>
 

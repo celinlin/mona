@@ -153,14 +153,14 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
           </div>
         </div>
       ) : (
-        <p className="py-4 text-[13px] text-ink-3 rule-b">Cours indisponibles : la synchronisation n&apos;a pas encore réussi (voir Settings → État des données).</p>
+        <p className="py-4 text-[13px] text-ink-3 rule-b">Cours indisponibles : la synchronisation n&apos;a pas encore réussi (voir Paramètres → État des données).</p>
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-x-12 gap-y-10 mt-8">
         {/* Top stories */}
         <section aria-labelledby="top-stories">
           <div className="flex items-baseline justify-between gap-4 mb-3">
-            <h2 id="top-stories" className="eyebrow !text-ink">Top stories</h2>
+            <h2 id="top-stories" className="eyebrow !text-ink">À la une</h2>
           </div>
           <div className="flex gap-1 overflow-x-auto scroll-thin pb-3 mb-2 -mx-1 px-1">
             {TOPICS.map(([id, label]) => (
@@ -183,7 +183,7 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
             </>
           ) : (
             <p className="text-[14px] text-ink-3 py-6">
-              Aucune actualité {topic ? "dans cette rubrique " : ""}sur les 72 dernières heures dans les flux suivis. Les actualités sont collectées toutes les 3 heures ; l&apos;état de la collecte est visible dans Settings.
+              Aucune actualité {topic ? "dans cette rubrique " : ""}sur les 72 dernières heures dans les flux suivis. Les actualités sont collectées toutes les 3 heures ; l&apos;état de la collecte est visible dans Paramètres.
             </p>
           )}
         </section>
@@ -226,7 +226,7 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
       {/* Daily brief */}
       <section className="mt-14 pt-8 border-t-2 border-ink" aria-labelledby="brief">
         <div className="flex flex-col md:flex-row md:items-baseline justify-between gap-2 mb-6">
-          <h2 id="brief" className="display text-[30px]">Daily brief</h2>
+          <h2 id="brief" className="display text-[30px]">L&apos;essentiel du jour</h2>
           <span className="text-[11.5px] text-ink-3">Assemblé à {new Date(brief.generatedAt).toLocaleTimeString("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit" })} uniquement à partir des sources citées. Aucune interprétation n&apos;est rédigée automatiquement.</span>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-x-12 gap-y-10">

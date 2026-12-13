@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { Newspaper, LineChart, Building2, BookOpenText, Sigma, ListFilter, Wallet, Settings, Search, Bell, Moon, Sun, Menu, X, MessageSquareText, LogIn } from "lucide-react";
+import { Newspaper, LineChart, Building2, BookOpenText, Sigma, ListFilter, Wallet, Settings, BookA, Lock, Search, Bell, Moon, Sun, Menu, X, MessageSquareText, LogIn } from "lucide-react";
 import dynamic from "next/dynamic";
 import { SiteFooter } from "./SiteFooter";
 import { Wordmark } from "./Wordmark";
@@ -14,13 +14,14 @@ const Assistant = dynamic(() => import("./Assistant").then((m) => m.Assistant), 
 
 export const NAV = [
   { href: "/", label: "Actualités", hint: "Actualité financière du jour", icon: Newspaper },
-  { href: "/markets", label: "Markets", hint: "Indices, taux, devises, matières premières", icon: LineChart },
-  { href: "/companies", label: "Companies", hint: "Analyse des entreprises", icon: Building2 },
-  { href: "/research", label: "Research", hint: "Documents, journal, analyses", icon: BookOpenText, private: true },
-  { href: "/analytics", label: "Analytics", hint: "Analyse quantitative locale", icon: Sigma },
-  { href: "/screener", label: "Screener", hint: "Filtrer l'univers SEC", icon: ListFilter },
-  { href: "/portfolio", label: "Portfolio", hint: "Watchlist, portefeuille, alertes", icon: Wallet, private: true },
-  { href: "/settings", label: "Settings", hint: "Compte, confidentialité, état des données", icon: Settings },
+  { href: "/markets", label: "Marchés", hint: "Indices, taux, devises, matières premières", icon: LineChart },
+  { href: "/companies", label: "Entreprises", hint: "Comptes des sociétés cotées", icon: Building2 },
+  { href: "/research", label: "Mes recherches", hint: "Vos documents et notes", icon: BookOpenText, private: true },
+  { href: "/analytics", label: "Analyse de fichiers", hint: "Analyser un fichier Excel ou CSV", icon: Sigma },
+  { href: "/screener", label: "Filtre d'actions", hint: "Trouver des entreprises selon vos critères", icon: ListFilter },
+  { href: "/portfolio", label: "Portefeuille", hint: "Vos placements, liste de suivi et alertes", icon: Wallet, private: true },
+  { href: "/lexique", label: "Lexique", hint: "Les mots de la finance expliqués simplement", icon: BookA },
+  { href: "/settings", label: "Paramètres", hint: "Compte, confidentialité, état des données", icon: Settings },
 ] as const;
 
 export type AssistantScope = { ticker?: string; companyName?: string; documentIds?: number[]; label?: string };
@@ -110,7 +111,7 @@ export function Shell({ user, unread, authAvailable, children }: { user: { name:
           >
             <Icon size={16} strokeWidth={1.75} className={on ? "text-ink" : "text-ink-3"} />
             <span className="flex-1">{n.label}</span>
-            {"private" in n && !user && <span className="text-[10.5px] text-ink-3">connexion</span>}
+            {"private" in n && !user && <Lock size={12} className="text-ink-3" aria-label="Connexion requise" />}
           </Link>
         );
       })}
@@ -132,6 +133,9 @@ export function Shell({ user, unread, authAvailable, children }: { user: { name:
 
   return (
     <ShellCtx.Provider value={ctx}>
+      <a href="#contenu" className="sr-only focus:not-sr-only focus:fixed focus:z-[70] focus:top-2 focus:left-2 focus:px-3 focus:py-2 focus:rounded-md focus:bg-ink focus:text-bg text-[14px]">
+        Aller au contenu
+      </a>
       <div className="min-h-dvh lg:grid lg:grid-cols-[220px_1fr]">
         <aside className="hidden lg:flex flex-col gap-7 sticky top-0 h-dvh border-r border-line px-5 py-6">
           <Link href="/" className="flex flex-col gap-1">
@@ -185,7 +189,7 @@ export function Shell({ user, unread, authAvailable, children }: { user: { name:
               </Link>
             )}
           </header>
-          <main className="flex-1 min-w-0 px-4 lg:px-10 pt-7 pb-10">{children}</main>
+          <main id="contenu" tabIndex={-1} className="flex-1 min-w-0 px-4 lg:px-10 pt-7 pb-10 outline-none">{children}</main>
           <SiteFooter className="px-4 lg:px-10 pt-5 pb-24 lg:pb-8 border-t border-line" />
         </div>
       </div>

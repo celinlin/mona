@@ -19,11 +19,11 @@ export default function Privacy() {
 
       <h2>Sans compte</h2>
       <p>
-        Les pages Marchés, Entreprises, Screener, Analytics et Actualités sont consultables sans compte. Nous ne collectons alors aucune donnée vous identifiant.
+        Les pages Actualités, Marchés, Entreprises, Filtre d&apos;actions et Analyse de fichiers sont consultables sans compte. Nous ne collectons alors aucune donnée vous identifiant.
         L&apos;hébergeur enregistre des journaux techniques (adresse IP, page demandée, navigateur) pour assurer la sécurité et le bon fonctionnement du service.
       </p>
       <p>
-        Les fichiers que vous ouvrez dans <strong>Analytics</strong> sont traités dans votre navigateur et ne sont envoyés à aucun serveur.
+        Les fichiers que vous ouvrez dans <strong>Analyse de fichiers</strong> sont traités dans votre navigateur et ne sont envoyés à aucun serveur.
       </p>
 
       <h2>Avec un compte</h2>

@@ -148,7 +148,7 @@ export default async function DocumentView({ params, searchParams }: { params: P
             ) : <p className="text-[13px] text-ink-3">Aucun indicateur reconnu avec certitude.</p>}
           </Section>
           {s && s.guidance.length > 0 && (
-            <Section title="Perspectives & guidance">
+            <Section title="Prévisions de la direction">
               <ul className="space-y-2">{s.guidance.slice(0, 6).map((g, i) => <li key={i} className="text-[13px] text-ink-2 leading-relaxed"><Link href={pageLink(g.page, `&hl=${encodeURIComponent(g.text.slice(0, 120))}`)} className="font-mono text-[11px] text-accent mr-1.5">p. {g.page}</Link>{g.text.slice(0, 280)}</li>)}</ul>
             </Section>
           )}

@@ -10,7 +10,7 @@ import { Library } from "@/components/documents/Library";
 import { JournalPanel, type JournalEntry } from "@/components/journal/JournalPanel";
 import { ago } from "@/lib/format";
 
-export const metadata = { title: "Research", robots: { index: false, follow: false } };
+export const metadata = { title: "Mes recherches", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
 
 const TABS = [
@@ -24,7 +24,7 @@ export default async function Research({ searchParams }: { searchParams: Promise
   const { q: query, tab = "documents" } = await searchParams;
   return (
     <div className="max-w-[1240px] mx-auto">
-      <PageHeader title="Research" />
+      <PageHeader title="Mes recherches" sub="Vos documents (rapports annuels, présentations…) et vos notes, visibles par vous seule." />
       <div className="flex gap-1 rule-b mb-8 overflow-x-auto scroll-thin" role="tablist">
         {TABS.map(([id, label]) => (
           <Link key={id} href={`/research?tab=${id}`} role="tab" aria-selected={tab === id} className={`shrink-0 h-10 px-3 text-[13.5px] border-b-2 -mb-px flex items-center ${tab === id ? "border-ink text-ink font-medium" : "border-transparent text-ink-2 hover:text-ink"}`}>
@@ -46,7 +46,7 @@ async function DocumentsTab({ userId, query }: { userId: string; query?: string 
     <>
       <Library docs={docs} hits={hits} q={query ?? ""} typeLabels={DOC_TYPE_LABELS} companies={companies} directUpload={storageKind() === "supabase"} />
       <p className="mt-8 text-[12px] text-ink-3 max-w-3xl leading-relaxed">
-        Stockage : {storageKind() === "supabase" ? "bucket privé Supabase, accessible uniquement par votre compte" : "disque local de cette instance"}. Les documents ne sont transmis à un service d&apos;IA externe que si vous l&apos;autorisez dans Settings → Confidentialité. Pour analyser des tableaux sans aucun envoi au serveur, utilisez <Link href="/analytics" className="underline">Analytics</Link> (traitement 100 % dans le navigateur).
+        Stockage : {storageKind() === "supabase" ? "bucket privé Supabase, accessible uniquement par votre compte" : "disque local de cette instance"}. Les documents ne sont transmis à un service d&apos;IA externe que si vous l&apos;autorisez dans Paramètres → Confidentialité. Pour analyser des tableaux sans aucun envoi au serveur, utilisez <Link href="/analytics" className="underline">Analyse de fichiers</Link> (traitement 100 % dans le navigateur).
       </p>
     </>
   );

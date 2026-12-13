@@ -5,7 +5,7 @@ export function NotFoundView() {
     ["/", "Actualité du jour"],
     ["/markets", "Marchés"],
     ["/companies", "Entreprises"],
-    ["/screener", "Screener"],
+    ["/screener", "Filtre d'actions"],
   ];
   return (
     <div className="max-w-[560px] mx-auto py-16 md:py-24 text-center">
