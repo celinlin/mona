@@ -128,7 +128,10 @@ async function yahooSearch(term: string) {
 
 /** Finds the issuer's listing on its home market. Only an exact home-exchange equity match is accepted. */
 export async function resolveListing(lei: string, name: string, country: string | null): Promise<{ symbol: string; exchange: string } | null> {
-  const home = HOME[country ?? ""] ?? [];
+  // home market first; issuers of a Euronext country are often listed on another Euronext market (Airbus: NL → Paris)
+  const EURONEXT = ["PAR", "AMS", "BRU", "LIS", "ISE", "MIL", "OSL"];
+  const base = HOME[country ?? ""] ?? [];
+  const home = base.some((x) => EURONEXT.includes(x)) ? [...new Set([...base, ...EURONEXT])] : base;
   if (!home.length) return null;
   const pick = (quotes: Awaited<ReturnType<typeof yahooSearch>>) => {
     for (const ex of home) {
@@ -137,8 +140,21 @@ export async function resolveListing(lei: string, name: string, country: string 
     }
     return null;
   };
+  // a network/quota failure must not be remembered as "no listing": it is reported to the caller, which retries later
+  let answered = 0;
+  let lastErr: unknown = null;
+  const search = async (term: string) => {
+    try {
+      const r = await yahooSearch(term);
+      answered++;
+      return r;
+    } catch (e) {
+      lastErr = e;
+      return [];
+    }
+  };
   for (const v of nameVariants(name)) {
-    const hit = pick(await yahooSearch(v).catch(() => []));
+    const hit = pick(await search(v));
     if (hit) return hit;
   }
   // fallback: the issuer's own ISINs (GLEIF), home-country codes first — bonds simply return no equity
@@ -147,12 +163,13 @@ export async function resolveListing(lei: string, name: string, country: string 
     const j = (await res.json()) as { data?: { attributes: { isin: string } }[] };
     const isins = (j.data ?? []).map((d) => d.attributes.isin).filter((i) => i.startsWith(country ?? "??")).slice(0, 4);
     for (const isin of isins) {
-      const hit = pick(await yahooSearch(isin).catch(() => []));
+      const hit = pick(await search(isin));
       if (hit) return hit;
     }
   } catch {
-    /* no listing found: the LEI stays the identifier */
+    /* GLEIF unavailable: the name searches above remain the answer */
   }
+  if (!answered && lastErr) throw lastErr;
   return null;
 }
 
@@ -216,10 +233,17 @@ export async function ensureEuCompany(lei: string, { refreshAfterHours = 24 * 7,
   // listing symbol: looked up once a month at most
   let ticker = dir?.ticker ?? null;
   let exchange = dir?.exchange ?? null;
-  if (!dir?.ticker_checked_at || Date.now() - Date.parse(dir.ticker_checked_at) > 30 * 86400e3) {
-    const hit = await resolveListing(L, name, country).catch(() => null);
+  // listing symbol: re-checked monthly once found, daily while not found, and at the next visit after a failure
+  const recheckDays = dir?.ticker ? 30 : 1;
+  if (!dir?.ticker_checked_at || Date.now() - Date.parse(dir.ticker_checked_at) > recheckDays * 86400e3) {
+    let hit: Awaited<ReturnType<typeof resolveListing>> | undefined;
+    try {
+      hit = await resolveListing(L, name, country);
+    } catch (e) {
+      await recordCheck("fundamentals", cik, "stale", "warn", `Recherche de la cotation impossible : ${(e as Error).message}. Nouvel essai à la prochaine visite.`);
+    }
     if (hit) [ticker, exchange] = [hit.symbol, hit.exchange];
-    await q(
+    if (hit !== undefined) await q(
       `insert into eu_issuers (lei, name, country, ticker, exchange, latest_period, filings_count, ticker_checked_at) values ($1,$2,$3,$4,$5,$6,$7, now())
        on conflict (lei) do update set ticker = excluded.ticker, exchange = excluded.exchange, ticker_checked_at = now()`,
       [L, name, country, ticker, exchange, latest.period_end, filings.length],
