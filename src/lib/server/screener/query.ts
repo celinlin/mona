@@ -14,7 +14,7 @@ async function universe(): Promise<Universe> {
   return u;
 }
 
-export type ScreenerParams = { q?: string; f?: string; sort?: string; dir?: string; page?: string; w?: string } & Partial<Record<`w_${ComponentKey}`, string>>;
+export type ScreenerParams = { q?: string; f?: string; sort?: string; dir?: string; page?: string; w?: string; all?: string } & Partial<Record<`w_${ComponentKey}`, string>>;
 
 export type ScreenerRow = {
   cik: number;
@@ -27,6 +27,8 @@ export type ScreenerRow = {
   scoreReason?: string;
   components: Record<ComponentKey, { score: number | null; weightApplied: number; reason?: string }>;
 };
+
+export const REVENUE_FLOOR: ScreenerFilter = { metric: "revenue", op: ">=", value: 50e6, unit: "usd" };
 
 export async function runScreener(p: ScreenerParams) {
   const u = await universe();
@@ -61,8 +63,12 @@ export async function runScreener(p: ScreenerParams) {
   const sortMetric = p.sort && (p.sort === "score" || p.sort === "entityName" || p.sort === "completeness" || (METRIC_KEYS as string[]).includes(p.sort)) ? p.sort : "score";
   const dir = p.dir === "asc" ? "asc" : "desc";
   const country = nl?.country ? { in: nl.country.in, metadata: countryMeta } : undefined;
+  // Default size floor: without it, shells and micro-caps with near-zero revenue dominate ratio rankings
+  // (margins of several thousand %). Visible as a removable criterion; skipped when the user sets a revenue filter.
+  const floor = p.all !== "1" && !filters.some((f) => f.metric === "revenue");
+  const effective: ScreenerFilter[] = floor ? [...filters, REVENUE_FLOOR] : filters;
   // filter everything first (no pagination), then score the filtered universe, then sort & paginate
-  const all = applyFilters(u.records, filters, { country, pageSize: 1_000_000, page: 1, sort: sortMetric === "score" ? undefined : ({ metric: sortMetric, dir } as SortSpec) });
+  const all = applyFilters(u.records, effective, { country, pageSize: 1_000_000, page: 1, sort: sortMetric === "score" ? undefined : ({ metric: sortMetric, dir } as SortSpec) });
   let scored;
   try {
     scored = scoreUniverse(all.items, { weights });
@@ -102,6 +108,7 @@ export async function runScreener(p: ScreenerParams) {
     rejected: all.rejected,
     filters,
     criteria: filters.map(describeFilter),
+    floor: floor ? describeFilter(REVENUE_FLOOR) : null,
     nl,
     errors,
     sort: sortMetric as MetricKey | "score" | "entityName" | "completeness",

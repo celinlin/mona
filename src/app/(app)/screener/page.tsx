@@ -56,7 +56,7 @@ export default async function Screener({ searchParams }: { searchParams: Promise
             </div>
           )}
 
-          {(r.filters.length > 0 || r.nl) && (
+          {(r.filters.length > 0 || r.nl || r.floor || sp.all === "1") && (
             <section className="mb-6 text-[13px]">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-ink-3">Critères appliqués :</span>
@@ -65,6 +65,14 @@ export default async function Screener({ searchParams }: { searchParams: Promise
                     {c} <span aria-hidden className="text-ink-3">×</span>
                   </Link>
                 ))}
+                {r.floor && (
+                  <Link href={href({ all: "1", page: undefined })} title="Inclure toutes les tailles" className="px-2 h-7 flex items-center gap-1.5 rounded-md bg-surface-2 hover:bg-surface-3">
+                    {r.floor} <span className="text-ink-3">par défaut</span> <span aria-hidden className="text-ink-3">×</span>
+                  </Link>
+                )}
+                {!r.floor && sp.all === "1" && (
+                  <Link href={href({ all: undefined, page: undefined })} className="text-ink-3 hover:text-ink underline underline-offset-2">Rétablir le seuil de CA</Link>
+                )}
                 {r.nl?.country && <span className="px-2 h-7 flex items-center rounded-md bg-surface-2">Région : {r.nl.country.region} (adresse déclarée à la SEC)</span>}
                 {(sp.q || sp.f) && <Link href="/screener" className="text-ink-3 hover:text-ink underline underline-offset-2">Tout effacer</Link>}
               </div>
@@ -163,7 +171,7 @@ function Row({ row }: { row: ScreenerRow }) {
           <summary className="cursor-pointer list-none">
             {row.ticker ? <Link href={`/companies/${row.ticker}`} className="font-mono text-[12px] mr-2 hover:underline">{row.ticker}</Link> : null}
             <span className="text-[13px]">{row.name}</span>
-            {row.loc && <span className="text-[11px] text-ink-3 ml-1.5">{row.loc}</span>}
+            {row.loc && <span className="text-[11px] text-ink-3 ml-1.5">{row.loc.replace(/-$/, "")}</span>}
           </summary>
           <div className="mt-2 text-[11.5px] text-ink-2 space-y-1 max-w-[520px] font-sans">
             {COMPONENT_KEYS.map((k) => (

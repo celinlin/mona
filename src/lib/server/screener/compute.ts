@@ -36,7 +36,7 @@ export type MetricDef = {
 
 /** pct metrics are stored as fractions (0.15 = 15 %). */
 export const SCREENER_METRICS: MetricDef[] = [
-  { key: "revenue", label: "Chiffre d'affaires (dernière année)", unit: "usd", formula: "CA publié de la dernière année civile complète", better: "higher" },
+  { key: "revenue", label: "CA (dernière année)", unit: "usd", formula: "CA publié de la dernière année civile complète", better: "higher" },
   { key: "revenue_growth_yoy", label: "Croissance du CA sur 1 an", unit: "pct", formula: "CA(N) / CA(N−1) − 1 (si CA(N−1) > 0)", better: "higher" },
   { key: "revenue_cagr_2y", label: "TCAM du CA sur 2 ans", unit: "pct", formula: "(CA(N) / CA(N−2))^(1/2) − 1 (si les deux > 0)", better: "higher" },
   { key: "gross_margin", label: "Marge brute", unit: "pct", formula: "Marge brute publiée / CA", better: "higher" },

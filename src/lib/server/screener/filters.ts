@@ -57,8 +57,11 @@ export function testFilter(value: number, f: ScreenerFilter): boolean {
 
 export function describeFilter(f: ScreenerFilter): string {
   const d = METRIC_BY_KEY[f.metric];
-  const fmt = (v: number) => (f.unit === "pct" ? `${v} %` : f.unit === "ratio" ? `${v}×` : f.unit === "usd" ? `${v} $` : `${v} $/action`);
-  return f.op === "between" ? `${d.label} entre ${fmt((f.value as number[])[0])} et ${fmt((f.value as number[])[1])}` : `${d.label} ${f.op} ${fmt(f.value as number)}`;
+  const n = (v: number) => v.toLocaleString("fr-FR", { maximumFractionDigits: 2 });
+  const usd = (v: number) => (Math.abs(v) >= 1e9 ? `${n(v / 1e9)} Md$` : Math.abs(v) >= 1e6 ? `${n(v / 1e6)} M$` : `${n(v)} $`);
+  const fmt = (v: number) => (f.unit === "pct" ? `${n(v)} %` : f.unit === "ratio" ? `${n(v)}×` : f.unit === "usd" ? usd(v) : `${n(v)} $/action`);
+  const op = ({ ">=": "≥", "<=": "≤" } as Record<string, string>)[f.op] ?? f.op;
+  return f.op === "between" ? `${d.label} entre ${fmt((f.value as number[])[0])} et ${fmt((f.value as number[])[1])}` : `${d.label} ${op} ${fmt(f.value as number)}`;
 }
 
 export type SortSpec = { metric: MetricKey | "entityName" | "completeness"; dir?: "asc" | "desc" };
