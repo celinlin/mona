@@ -13,7 +13,7 @@ const CommandPalette = dynamic(() => import("./CommandPalette").then((m) => m.Co
 const Assistant = dynamic(() => import("./Assistant").then((m) => m.Assistant), { ssr: false });
 
 export const NAV = [
-  { href: "/", label: "Today", hint: "Actualité financière du jour", icon: Newspaper },
+  { href: "/", label: "Actualités", hint: "Actualité financière du jour", icon: Newspaper },
   { href: "/markets", label: "Markets", hint: "Indices, taux, devises, matières premières", icon: LineChart },
   { href: "/companies", label: "Companies", hint: "Analyse des entreprises", icon: Building2 },
   { href: "/research", label: "Research", hint: "Documents, journal, analyses", icon: BookOpenText, private: true },

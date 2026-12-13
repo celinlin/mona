@@ -19,7 +19,7 @@ export default function Privacy() {
 
       <h2>Sans compte</h2>
       <p>
-        Les pages Marchés, Entreprises, Screener, Analytics et Today sont consultables sans compte. Nous ne collectons alors aucune donnée vous identifiant.
+        Les pages Marchés, Entreprises, Screener, Analytics et Actualités sont consultables sans compte. Nous ne collectons alors aucune donnée vous identifiant.
         L&apos;hébergeur enregistre des journaux techniques (adresse IP, page demandée, navigateur) pour assurer la sécurité et le bon fonctionnement du service.
       </p>
       <p>

@@ -31,7 +31,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<{ 
           La connexion avec Google arrive bientôt. Marchés, entreprises, screener et actualités sont déjà accessibles sans compte.
         </p>
       )}
-      <Link href="/" className="block mt-8 text-[13px] text-ink-3 hover:text-ink">← Retour à Today</Link>
+      <Link href="/" className="block mt-8 text-[13px] text-ink-3 hover:text-ink">← Retour aux actualités</Link>
     </AuthShell>
   );
 }

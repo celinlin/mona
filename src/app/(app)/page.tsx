@@ -124,7 +124,7 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
       <header className="flex flex-col md:flex-row md:items-end justify-between gap-3 pb-5 rule-b">
         <div>
           <div className="eyebrow">{today}</div>
-          <h1 className="display text-[40px] md:text-[48px] leading-none mt-2">Today</h1>
+          <h1 className="display text-[40px] md:text-[48px] leading-none mt-2">Actualités</h1>
           {!user && (
             <p className="text-ink-2 text-[14.5px] mt-3 max-w-xl leading-relaxed">
               Marchés, entreprises cotées et actualité financière en français, avec la source de chaque chiffre. Gratuit, sans publicité.
