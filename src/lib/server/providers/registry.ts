@@ -83,7 +83,7 @@ export const PROVIDERS: ProviderInfo[] = [
     coverage: "Communiqués de banques centrales, régulateurs, offices statistiques et titres de médias économiques (voir la liste des flux).",
     latency: "Toutes les 3 heures (GitHub Actions), requêtes conditionnelles.",
     licence: "Titre, lien et extrait fournis par le flux, avec attribution. Aucun texte intégral, aucun contournement de paywall.",
-    url: "https://github.com/celinlin/monarch/blob/main/src/lib/server/news/feeds.ts",
+    url: "https://github.com/celinlin/mona/blob/main/src/lib/server/news/feeds.ts",
     enabled: () => true,
     official: false,
   },
